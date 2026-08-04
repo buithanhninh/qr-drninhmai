@@ -1,0 +1,6 @@
+bin
+obj
+.git
+.env*
+google-drive-key.json
+*.log

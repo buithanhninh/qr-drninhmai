@@ -1,0 +1,67 @@
+services:
+  db:
+    image: postgres:15
+    container_name: qr_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: qr_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: qr_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    container_name: qr_redis
+    restart: always
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: qr_backend
+    restart: always
+    ports:
+      - "5000:8080"
+    depends_on:
+      - db
+      - redis
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=db;Database=qr_db;Username=qr_user;Password=${POSTGRES_PASSWORD:-change-me}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Authentication__Jwt__Key: ${JWT_KEY:-replace-with-a-long-random-secret-at-least-32-characters}
+      Authentication__Jwt__Issuer: ${JWT_ISSUER:-QRGenerator}
+      Authentication__Jwt__Audience: ${JWT_AUDIENCE:-QRGeneratorUsers}
+      Smtp__Server: ${SMTP_SERVER:-smtp.gmail.com}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__User: ${SMTP_USER:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      GoogleDrive__CredentialsBase64: ${GOOGLE_DRIVE_CREDENTIALS_BASE64:-}
+      GoogleDrive__FolderId: ${GOOGLE_DRIVE_FOLDER_ID:-}
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+    container_name: qr_frontend
+    restart: always
+    ports:
+      - "3001:3000"
+    depends_on:
+      - backend
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    container_name: qr_tunnel
+    restart: always
+    profiles:
+      - production
+    command: tunnel run --token ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    network_mode: "host"
+
+volumes:
+  pgdata:
