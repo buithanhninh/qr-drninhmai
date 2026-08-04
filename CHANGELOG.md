@@ -2,6 +2,17 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.3.1] - 2026-08-04
+
+### Changed
+
+- Nâng Next.js lên `16.3.0`, React và React DOM lên `19.2.8`.
+- Cập nhật các dependency frontend tương thích trong cùng major version.
+
+### Security
+
+- Vá các advisory high-severity của Next.js, PostCSS và Sharp được báo bởi `npm audit`.
+
 ## [1.3.0] - 2026-08-04
 
 ### Added
