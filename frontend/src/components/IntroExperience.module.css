@@ -577,6 +577,38 @@
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
+@media (min-width: 1440px) {
+  .composition {
+    grid-template-columns: minmax(0, 1.08fr) minmax(440px, .82fr);
+    gap: clamp(72px, 7vw, 180px);
+    width: min(2040px, calc(100vw - clamp(112px, 12vw, 320px)));
+  }
+
+  .payloadSide {
+    padding-inline-start: clamp(28px, 2.4vw, 60px);
+  }
+
+  .statement {
+    max-width: 920px;
+    font-size: clamp(88px, 5.2vw, 124px);
+  }
+
+  .supportingCopy {
+    max-width: 720px;
+    font-size: clamp(17px, 1.05vw, 21px);
+  }
+
+  .dataLanes {
+    max-width: 760px;
+  }
+
+  .patternCard {
+    width: min(540px, 100%);
+    padding: 18px;
+    border-radius: 34px;
+  }
+}
+
 @media (max-width: 900px) {
   .stage {
     padding-inline: max(22px, env(safe-area-inset-left));

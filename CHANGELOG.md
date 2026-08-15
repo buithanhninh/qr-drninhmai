@@ -2,6 +2,13 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.4.1] - 2026-08-15
+
+### Fixed
+
+- Mở rộng intro và khu tạo mã QR trên desktop lớn, loại bỏ cảm giác giao diện bị co vào giữa màn hình.
+- Đồng bộ chiều rộng navbar và footer với bố cục wide-desktop mới.
+
 ## [1.4.0] - 2026-08-15
 
 ### Added

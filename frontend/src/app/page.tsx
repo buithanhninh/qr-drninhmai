@@ -203,7 +203,7 @@ export default function Home() {
         {/* Subtle dot pattern background */}
         <div className="absolute inset-0 dot-pattern opacity-30 pointer-events-none" />
 
-        <div className="relative max-w-[1120px] mx-auto px-4 sm:px-6 pt-7 md:pt-10 pb-28 md:pb-16">
+        <div className="relative max-w-[2080px] mx-auto px-4 sm:px-6 lg:px-10 2xl:px-16 pt-7 md:pt-10 pb-28 md:pb-16">
           {/* Section heading */}
           <motion.div
             className="mb-7 md:mb-9 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
@@ -215,17 +215,17 @@ export default function Home() {
               <span className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--accent)]/15 bg-[var(--accent-light)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
                 <Sparkles className="h-3 w-3" /> Miễn phí · Không cần cài đặt
               </span>
-              <h1 className="text-[30px] font-extrabold leading-tight tracking-tight text-[var(--foreground)] sm:text-[38px] md:text-[46px]">
+              <h1 className="text-[30px] font-extrabold leading-tight tracking-tight text-[var(--foreground)] sm:text-[38px] md:text-[46px] xl:text-[54px] 2xl:text-[60px]">
                 Tạo mã QR <span className="gradient-text-animated">ngay tại đây</span>
               </h1>
-              <p className="mt-2 text-[14px] text-[var(--muted)] md:text-[16px]">Chọn loại mã, nhập nội dung và tải xuống trong vài giây.</p>
+              <p className="mt-2 text-[14px] text-[var(--muted)] md:text-[16px] 2xl:text-[18px]">Chọn loại mã, nhập nội dung và tải xuống trong vài giây.</p>
             </div>
             <div className="hidden items-center gap-5 text-[12px] font-medium text-[var(--muted)] md:flex">
               <span>40+ loại QR</span><span>Tuỳ chỉnh logo</span><span>Xuất PNG/SVG</span>
             </div>
           </motion.div>
 
-          <div className="flex flex-col lg:grid lg:grid-cols-12 gap-5 md:gap-6">
+          <div className="flex flex-col lg:grid lg:grid-cols-12 gap-5 md:gap-6 xl:gap-8 2xl:gap-10">
            {/* Left Column */}
            <div className="lg:col-span-7">
               {/* Storage Config — Pill Toggle */}
@@ -292,7 +292,7 @@ export default function Home() {
            {/* Right Column: Preview */}
            <div className={`lg:col-span-5 ${hasGenerated ? 'order-2' : 'order-last'} lg:order-2`}>
               {!hasGenerated ? (
-                 <div className="hidden lg:flex glass-card-premium rounded-3xl p-8 flex-col items-center justify-center text-center min-h-[380px] sticky top-14">
+                 <div className="hidden lg:flex glass-card-premium rounded-3xl p-8 flex-col items-center justify-center text-center min-h-[380px] xl:min-h-[460px] 2xl:min-h-[520px] sticky top-14">
                     <div className="w-16 h-16 bg-gradient-to-br from-[var(--accent)]/10 to-[var(--purple)]/10 rounded-2xl flex items-center justify-center mb-5">
                        <QrCode className="w-7 h-7 text-[var(--accent)]" />
                     </div>
