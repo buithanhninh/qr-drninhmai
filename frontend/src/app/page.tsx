@@ -5,6 +5,7 @@ import { QRTypeMenu } from '../components/QRTypeMenu';
 import { QRForm } from '../components/QRForm';
 import { QRCustomizer } from '../components/QRCustomizer';
 import { QRPreview } from '../components/QRPreview';
+import { IntroExperience } from '../components/IntroExperience';
 import { Zap, ArrowRight, QrCode, Sparkles, Download, Shield, Palette, Globe } from 'lucide-react';
 
 export default function Home() {
@@ -169,7 +170,9 @@ export default function Home() {
   ];
 
   return (
-    <div className="relative">
+    <>
+      <IntroExperience />
+      <div id="qr-home-content" data-intro-shell suppressHydrationWarning className="relative">
       {/* Login Required Popup */}
       {showLoginPopup && (
          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md">
@@ -400,6 +403,7 @@ export default function Home() {
           </motion.div>
         </div>
       </section>
-    </div>
+      </div>
+    </>
   );
 }

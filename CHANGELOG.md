@@ -2,6 +2,22 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.4.0] - 2026-08-15
+
+### Added
+
+- Intro “Payload → Pattern” trên trang chủ, hiển thị trong `2.5s` và chỉ chạy một lần mỗi phiên.
+- Điều khiển bỏ qua bằng nút Bỏ qua hoặc phím `Escape`, cùng đường dẫn chuyển động giảm cho người dùng bật `prefers-reduced-motion`.
+
+### Changed
+
+- Giữ trình tạo mã QR hiển thị sẵn dưới intro để người dùng bắt đầu ngay sau hiệu ứng mở đầu.
+- Đồng bộ phiên bản hiển thị ở footer trực tiếp từ `frontend/package.json`.
+
+### Security
+
+- Nâng `nanoid` gián tiếp lên `3.3.18` để vá advisory `GHSA-2v37-7h3g-55p8`.
+
 ## [1.3.1] - 2026-08-04
 
 ### Changed

@@ -6,7 +6,20 @@ import { InstallPrompt } from '../components/InstallPrompt'
 import { QrCode } from 'lucide-react'
 import { Be_Vietnam_Pro } from 'next/font/google'
 import Link from 'next/link'
+import packageManifest from '../../package.json'
 import './globals.css'
+
+const introPreflightScript = `(function(){var root=document.documentElement;var mode="skip";var key="qr-drninhmai:intro:payload-pattern:v1";var skipButton=null;var handleSkip=null;var handleKey=null;function unlock(){if(document.body)document.body.classList.remove("qr-intro-active");document.querySelectorAll("[data-qr-intro-lock]").forEach(function(element){if(element.getAttribute("data-qr-intro-had-inert")!=="1")element.removeAttribute("inert");if(element.getAttribute("data-qr-intro-had-busy")==="1")element.setAttribute("aria-busy",element.getAttribute("data-qr-intro-busy")||"");else element.removeAttribute("aria-busy");element.removeAttribute("data-qr-intro-lock");element.removeAttribute("data-qr-intro-had-inert");element.removeAttribute("data-qr-intro-had-busy");element.removeAttribute("data-qr-intro-busy")})}function lock(){if(document.body)document.body.classList.add("qr-intro-active");document.querySelectorAll("[data-intro-shell]").forEach(function(element){if(element.hasAttribute("data-qr-intro-lock"))return;element.setAttribute("data-qr-intro-lock","preflight");element.setAttribute("data-qr-intro-had-inert",element.hasAttribute("inert")?"1":"0");var busy=element.getAttribute("aria-busy");element.setAttribute("data-qr-intro-had-busy",busy===null?"0":"1");if(busy!==null)element.setAttribute("data-qr-intro-busy",busy);element.setAttribute("inert","");element.setAttribute("aria-busy","true")})}function unbind(){if(skipButton&&handleSkip)skipButton.removeEventListener("click",handleSkip);if(handleKey)window.removeEventListener("keydown",handleKey);skipButton=null;handleSkip=null;handleKey=null}function setSkipped(){unlock();window.__QR_INTRO_MODE__="skip";root.setAttribute("data-qr-intro","skip")}function requestExit(){unbind();if(typeof window.__QR_INTRO_FORCE_EXIT__==="function")window.__QR_INTRO_FORCE_EXIT__();else setSkipped()}function finish(){unbind();if(typeof window.__QR_INTRO_FORCE_EXIT__==="function")window.__QR_INTRO_FORCE_EXIT__();setSkipped()}function bind(){skipButton=document.querySelector("[data-qr-intro-skip]");handleSkip=requestExit;if(skipButton)skipButton.addEventListener("click",handleSkip);handleKey=function(event){if(event.key==="Escape")requestExit()};window.addEventListener("keydown",handleKey);window.__QR_INTRO_PREHYDRATION_CLEANUP__=unbind}function start(){lock();bind();window.__QR_INTRO_STARTED_AT__=performance.now();window.__QR_INTRO_FAILSAFE__=window.setTimeout(finish,mode==="reduce"?0:2500)}try{var entries=window.performance&&performance.getEntriesByType?performance.getEntriesByType("navigation"):[];var navigation=entries[0];var backForward=navigation&&navigation.type==="back_forward";var firstHome=location.pathname==="/"&&!backForward&&sessionStorage.getItem(key)!=="seen";if(firstHome){sessionStorage.setItem(key,"seen");mode=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches?"reduce":"play"}}catch(error){mode="skip"}window.__QR_INTRO_MODE__=mode;root.setAttribute("data-qr-intro",mode);if(mode!=="skip"){if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start()}})()`
+
+function IntroPreflightScript() {
+  return (
+    <script
+      type={typeof window === 'undefined' ? 'text/javascript' : 'text/plain'}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: introPreflightScript }}
+    />
+  )
+}
 
 const beVietnamPro = Be_Vietnam_Pro({
   subsets: ['latin', 'vietnamese'],
@@ -43,8 +56,9 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="vi">
+    <html lang="vi" data-qr-intro="skip" suppressHydrationWarning>
       <head>
+        <IntroPreflightScript />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="QR.DrNinhMai" />
@@ -52,10 +66,10 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
       </head>
-      <body className={`${beVietnamPro.variable} bg-white dark:bg-black text-[var(--foreground)]`}>
+      <body suppressHydrationWarning className={`${beVietnamPro.variable} bg-white dark:bg-black text-[var(--foreground)]`}>
         <Providers>
           {/* ═══════ NAVBAR — Apple-style ═══════ */}
-          <nav className="fixed w-full z-50 border-b border-[var(--border)]/50 backdrop-blur-xl backdrop-saturate-150 bg-[var(--background)]/88 shadow-[0_1px_0_rgba(15,23,42,0.03)]">
+          <nav data-intro-shell suppressHydrationWarning className="fixed w-full z-50 border-b border-[var(--border)]/50 backdrop-blur-xl backdrop-saturate-150 bg-[var(--background)]/88 shadow-[0_1px_0_rgba(15,23,42,0.03)]">
             <div className="nav-gradient-line" />
             <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
               <div className="flex justify-between items-center h-[64px]">
@@ -110,10 +124,12 @@ export default function RootLayout({
           </main>
 
           {/* PWA Install Prompt */}
-          <InstallPrompt />
+          <div data-intro-shell suppressHydrationWarning>
+            <InstallPrompt />
+          </div>
 
           {/* ═══════ FOOTER — Premium ═══════ */}
-          <footer className="relative overflow-hidden border-t border-[var(--border)]/50 py-9 sm:py-12 mt-14 sm:mt-20">
+          <footer data-intro-shell suppressHydrationWarning className="relative overflow-hidden border-t border-[var(--border)]/50 py-9 sm:py-12 mt-14 sm:mt-20">
             <div className="absolute inset-0 bg-[var(--section-bg)]" />
             <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8">
               <div className="grid grid-cols-2 md:grid-cols-5 gap-6 md:gap-8">
@@ -183,7 +199,7 @@ export default function RootLayout({
               {/* Copyright */}
               <div className="mt-8 pt-5 border-t border-[var(--border)]/40 flex flex-col sm:flex-row justify-between items-center gap-2">
                 <p className="text-[11px] text-[var(--muted)]">
-                  &copy; {new Date().getFullYear()} QR.DrNinhMai • v1.2.0. Made with <span className="inline-block animate-heartbeat">❤️</span> in Vietnam.
+                  &copy; {new Date().getFullYear()} QR.DrNinhMai • v{packageManifest.version}. Made with <span className="inline-block animate-heartbeat">❤️</span> in Vietnam.
                 </p>
                 <p className="text-[11px] text-[var(--muted)]">
                   Miễn phí · Mã nguồn mở · Không quảng cáo
