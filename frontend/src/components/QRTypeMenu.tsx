@@ -5,7 +5,7 @@ import { twMerge } from 'tailwind-merge';
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const TYPES = [
+export const QR_TYPES = [
   { id: 'URL', label: 'URL / Link', icon: Link2 },
   { id: 'STORE', label: 'Mobile App', icon: Smartphone },
   { id: 'IMAGE', label: 'Image', icon: ImageIcon },
@@ -78,9 +78,9 @@ export function QRTypeMenu({ activeType, onChange }: { activeType: string, onCha
     }
   }, [activeType]);
 
-  const visibleTypes = TYPES.slice(0, VISIBLE_COUNT);
+  const visibleTypes = QR_TYPES.slice(0, VISIBLE_COUNT);
   const activeInVisible = visibleTypes.some(t => t.id === activeType);
-  const activeTypeData = !activeInVisible ? TYPES.find(t => t.id === activeType) : null;
+  const activeTypeData = !activeInVisible ? QR_TYPES.find(t => t.id === activeType) : null;
 
   return (
     <>
@@ -170,7 +170,7 @@ export function QRTypeMenu({ activeType, onChange }: { activeType: string, onCha
               <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]/40">
                 <div>
                   <h3 className="text-[15px] font-semibold text-[var(--foreground)]">Chọn loại mã QR</h3>
-                  <p className="text-xs text-[var(--muted)] mt-0.5">Hơn {TYPES.length} loại khác nhau</p>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">Hơn {QR_TYPES.length} loại khác nhau</p>
                 </div>
                 <button 
                   onClick={() => setShowAll(false)}
@@ -183,7 +183,7 @@ export function QRTypeMenu({ activeType, onChange }: { activeType: string, onCha
               {/* Grid */}
               <div className="p-4 overflow-y-auto max-h-[calc(80vh-72px)]">
                 <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 gap-1.5">
-                  {TYPES.map(type => {
+                  {QR_TYPES.map(type => {
                     const Icon = type.icon;
                     const isActive = activeType === type.id;
                     return (

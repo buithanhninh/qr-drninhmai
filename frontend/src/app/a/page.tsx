@@ -1,7 +1,7 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import StaticAppLinkClient from './StaticAppLinkClient';
-import { appStoreUrl, detectPlatformFromUserAgent, parseAndroidPackage, parseAppleId, playStoreUrl } from '@/utils/appLink';
+import { appStoreUrl, detectPlatformFromUserAgent, isIosInAppBrowser, parseAndroidPackage, parseAppleId, playStoreUrl } from '@/utils/appLink';
 
 // Static smart app link: /a?i=<appleId>&p=<androidPackage>
 // Only store identifiers are accepted, so this page can never redirect to an arbitrary site.
@@ -13,8 +13,10 @@ export default async function StaticAppLinkPage({ searchParams }: { searchParams
   const appleId = parseAppleId(first(query.i));
   const pkg = parseAndroidPackage(first(query.p));
 
-  const platform = detectPlatformFromUserAgent((await headers()).get('user-agent'));
-  if (platform === 'ios' && appleId) redirect(appStoreUrl(appleId));
+  const userAgent = (await headers()).get('user-agent');
+  const platform = detectPlatformFromUserAgent(userAgent);
+  // Zalo/Facebook/... web views on iPhone cannot follow apps.apple.com into the App Store.
+  if (platform === 'ios' && appleId) redirect(isIosInAppBrowser(userAgent) ? `/mo-app?i=${appleId}` : appStoreUrl(appleId));
   if (platform === 'android' && pkg) redirect(playStoreUrl(pkg));
 
   return <StaticAppLinkClient />;

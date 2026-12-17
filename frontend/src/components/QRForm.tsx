@@ -1,4 +1,5 @@
 import { parseAppleId, parseAndroidPackage } from '@/utils/appLink';
+import { DRIVE_SCOPE, getGoogleAccessToken, useGoogleAccess } from '@/utils/googleAccess';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface QRFormProps {
@@ -11,6 +12,8 @@ const inputClass = "apple-input";
 const labelClass = "block text-[13px] font-medium text-[var(--muted)] mb-1.5";
 
 export function QRForm({ type, data, onChange }: QRFormProps) {
+  // Drive access is asked for only when the visitor wants to upload a file.
+  const drive = useGoogleAccess(DRIVE_SCOPE);
   return (
     <div className="bg-white dark:bg-[var(--surface)] rounded-2xl p-5 lg:p-6 border border-[var(--border)]/40">
       <h3 className="text-[17px] font-semibold mb-5 text-[var(--foreground)]">Nhập dữ liệu</h3>
@@ -196,6 +199,7 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                     <label className={labelClass}>Ảnh đại diện (URL hoặc Tải lên)</label>
                     <div className="flex flex-col sm:flex-row gap-2">
                         <input value={data.avatarUrl || ''} onChange={(e) => onChange('avatarUrl', e.target.value)} className={inputClass} placeholder="https://..." />
+                        {drive.token ? (
                         <label className={`cursor-pointer px-4 border border-[var(--border)] rounded-xl hover:bg-[var(--surface)] transition whitespace-nowrap text-sm font-semibold flex items-center justify-center shrink-0 ${data.uploadingAvatar ? 'opacity-50' : ''}`}>
                             {data.uploadingAvatar ? 'Đang tải...' : '🖼️ Tải lên'}
                             <input 
@@ -206,9 +210,10 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                                 onChange={async (e) => {
                                     const file = e.target.files?.[0];
                                     if (!file) return;
-                                    const token = localStorage.getItem('google_access_token');
+                                    const token = getGoogleAccessToken(DRIVE_SCOPE);
                                     if (!token) {
-                                        alert("Vui lòng Đăng nhập Google (góc trên phải) để tải ảnh lên Google Drive cá nhân của bạn.");
+                                        drive.reset();
+                                        alert('Phiên kết nối Google Drive đã hết hạn, vui lòng bấm "Kết nối Drive" lại.');
                                         return;
                                     }
 
@@ -225,7 +230,8 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                                         });
                                         
                                         if (!metaRes.ok) {
-                                            alert("Lỗi Drive. Vui lòng đăng nhập lại Google.");
+                                            if (metaRes.status === 401 || metaRes.status === 403) drive.reset();
+                                            alert("Lỗi Drive. Vui lòng kết nối lại Google Drive.");
                                             onChange('uploadingAvatar', 'false');
                                             return;
                                         }
@@ -271,6 +277,11 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                                 }} 
                             />
                         </label>
+                        ) : (
+                            <button type="button" onClick={drive.connect} className="cursor-pointer px-4 py-2.5 border border-[var(--border)] rounded-xl hover:bg-[var(--surface)] transition whitespace-nowrap text-sm font-semibold flex items-center justify-center shrink-0" title="Cho phép lưu ảnh vào Google Drive của bạn">
+                                🔗 Kết nối Drive để tải lên
+                            </button>
+                        )}
                     </div>
                 </div>
               </div>
@@ -323,6 +334,7 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
             <div className="p-6 border border-dashed border-[var(--border)] rounded-2xl text-center hover:bg-[var(--surface)] transition">
               <div className="text-[var(--muted)] mb-4 text-sm font-medium">Tải tệp lên Google Drive</div>
               {!data.url ? (
+                drive.token ? (
                   <label className="cursor-pointer apple-btn apple-btn-primary">
                      Chọn tệp
                      <input 
@@ -333,9 +345,10 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                             const file = e.target.files?.[0];
                             if(!file) return;
                             
-                            const token = localStorage.getItem('google_access_token');
+                            const token = getGoogleAccessToken(DRIVE_SCOPE);
                             if (!token) {
-                                alert("Vui lòng Đăng nhập Google để lưu tệp vào Drive cá nhân.");
+                                drive.reset();
+                                alert('Phiên kết nối Google Drive đã hết hạn, vui lòng bấm "Kết nối Google Drive" lại.');
                                 return;
                             }
 
@@ -352,7 +365,8 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                                 });
                                 
                                 if (!metaRes.ok) {
-                                    alert("Lỗi Drive. Vui lòng đăng nhập lại.");
+                                    if (metaRes.status === 401 || metaRes.status === 403) drive.reset();
+                                    alert("Lỗi Drive. Vui lòng kết nối lại Google Drive.");
                                     onChange('uploading', 'false');
                                     return;
                                 }
@@ -395,6 +409,11 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                         }}
                      />
                   </label>
+                ) : (
+                  <button type="button" onClick={drive.connect} className="apple-btn apple-btn-primary">
+                     Kết nối Google Drive để chọn tệp
+                  </button>
+                )
               ) : (
                   <div className="text-[var(--green)] font-medium flex flex-col items-center">
                      <span className="text-2xl mb-2">✓</span>
@@ -403,6 +422,7 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
                      <button onClick={() => onChange('url', '')} className="mt-3 text-xs text-[var(--red)] hover:underline">Xoá tệp</button>
                   </div>
               )}
+              {drive.error && <div className="mt-3 text-xs text-[var(--red)]">{drive.error}</div>}
               {data.uploading === 'true' && (
                   <div className="mt-4 text-sm text-[var(--accent)] animate-pulse font-medium">Đang tải lên...</div>
               )}

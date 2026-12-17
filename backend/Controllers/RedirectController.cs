@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QR.Backend.Data;
 using QR.Backend.Models;
+using QR.Backend.Services;
 using System.Text.Json;
 
 namespace QR.Backend.Controllers
@@ -36,12 +37,22 @@ namespace QR.Backend.Controllers
             }
 
             // Log analytics
+            var userAgent = Request.Headers["User-Agent"].ToString();
+            var uaInfo = UserAgentParser.Parse(userAgent);
+            var country = Request.Headers["cf-ipcountry"].FirstOrDefault();
             var analytics = new Analytics
             {
                 QRCodeId = qrCode.Id,
                 Timestamp = DateTime.UtcNow,
-                IP = HttpContext.Connection.RemoteIpAddress?.ToString(),
-                UserAgent = Request.Headers["User-Agent"].ToString()
+                // Behind Cloudflare -> Next.js the socket address is the proxy, not the scanner.
+                IP = Request.Headers["cf-connecting-ip"].FirstOrDefault()
+                    ?? Request.Headers["x-forwarded-for"].FirstOrDefault()?.Split(',')[0].Trim()
+                    ?? HttpContext.Connection.RemoteIpAddress?.ToString(),
+                UserAgent = userAgent,
+                DeviceType = uaInfo.Device,
+                OS = uaInfo.OS,
+                Browser = uaInfo.Browser,
+                Country = string.IsNullOrEmpty(country) || country == "XX" ? null : country.ToUpperInvariant(),
             };
             
             _context.Analytics.Add(analytics);

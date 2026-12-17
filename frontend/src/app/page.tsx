@@ -8,6 +8,9 @@ import { QRPreview } from '../components/QRPreview';
 import { IntroExperience } from '../components/IntroExperience';
 import { buildStaticAppLink, parseAppleId, parseAndroidPackage, appStoreUrl, playStoreUrl, safeHttpUrl } from '../utils/appLink';
 import { Zap, ArrowRight, QrCode, Sparkles, Download, Shield, Palette, Globe } from 'lucide-react';
+import { ensureAuthToken, isGuestSession, clearGuest, clearAccount, getAuthToken } from '../utils/session';
+import { buildStaticPayload, downloadName, dynamicLink, parseJsonObject, SITE_ORIGIN } from '../utils/qrPayload';
+import Link from 'next/link';
 
 // Store full, normalised store URLs so the backend redirect can use them directly.
 function normalizeAppContent(data: any) {
@@ -29,6 +32,30 @@ function migrateLegacyAppContent(data: any) {
   if (parseAndroidPackage(url)) return { ...rest, androidUrl: url };
   return { ...rest, fallbackUrl: rest.fallbackUrl || url };
 }
+
+/** A project as returned by /api/qrcodes/mine/{id} (or the legacy localStorage hand-over). */
+interface SavedProjectData {
+  id?: number;
+  name?: string | null;
+  type?: string;
+  shortCode?: string;
+  isDynamic?: boolean;
+  content?: unknown;
+  design?: unknown;
+}
+
+interface EditingProject {
+  id: number;
+  shortCode: string;
+  isDynamic: boolean;
+  name: string | null;
+}
+
+const DEFAULT_DESIGN = {
+  dotsOptions: { color: '#171717', type: 'rounded' },
+  backgroundOptions: { color: '#ffffff' },
+  image: null,
+};
 
 export default function Home() {
   const [qrType, setQrType] = useState('URL');
@@ -54,46 +81,72 @@ export default function Home() {
   const [frozenPayload, setFrozenPayload] = useState('');
   const [frozenOptions, setFrozenOptions] = useState<any>({});
 
-  const [savedShortcode, setSavedShortcode] = useState<string | null>(null);
+  // The saved project being edited: later saves update it instead of creating duplicates.
+  const [project, setProject] = useState<EditingProject | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<{ kind: 'created' | 'updated'; id: number } | null>(null);
+  const [loadingProject, setLoadingProject] = useState(false);
 
-  // Restore payload hook
+  // Open a saved project for editing: /?edit=<id> (from "Dự án của tôi").
   useEffect(() => {
-    try {
-      const editStr = localStorage.getItem('qr_edit_payload');
-      if (editStr) {
-         const data = JSON.parse(editStr);
-         setQrType(data.type);
-         let parsedContent = data.content;
-         if (typeof data.content === 'string') {
-            try { parsedContent = JSON.parse(data.content); } catch(e) {}
-         }
-         setQrData(data.type === 'STORE' ? migrateLegacyAppContent(parsedContent || {}) : (parsedContent || {}));
+    let cancelled = false;
+    const open = async () => {
+      // Older dashboard builds handed the project over through localStorage.
+      let legacy: SavedProjectData | null = null;
+      try {
+        const raw = localStorage.getItem('qr_edit_payload');
+        if (raw) {
+          localStorage.removeItem('qr_edit_payload');
+          legacy = JSON.parse(raw);
+        }
+      } catch { /* ignore */ }
 
-         let parsedDesign = data.design;
-         if (typeof data.design === 'string') {
-            try { parsedDesign = JSON.parse(data.design); } catch(e) {}
-         }
-         
-         const defaultOptions = {
-            dotsOptions: { color: '#171717', type: 'rounded' },
-            backgroundOptions: { color: '#ffffff' },
-            image: null
-         };
-         setQrOptions(parsedDesign ? { ...defaultOptions, ...parsedDesign } : defaultOptions);
-
-         setIsDynamic(!!data.isDynamic);
-         setSavedShortcode(data.shortCode);
-         setHasGenerated(true);
-         localStorage.removeItem('qr_edit_payload');
+      const id = Number(new URLSearchParams(window.location.search).get('edit'));
+      let data: SavedProjectData | null = legacy;
+      if (id) {
+        const token = getAuthToken();
+        if (!token) return;
+        setLoadingProject(true);
+        try {
+          const res = await fetch(`/api/qrcodes/mine/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+          if (res.ok) data = await res.json();
+          else alert('Không mở được dự án này (có thể đã bị xoá hoặc thuộc tài khoản khác).');
+        } catch {
+          alert('Lỗi kết nối máy chủ, không mở được dự án.');
+        }
+        if (!cancelled) setLoadingProject(false);
       }
-    } catch(e) {}
+      if (!data || cancelled) return;
+
+      const type = String(data.type || 'URL').toUpperCase();
+      const content = parseJsonObject(data.content);
+      const design = parseJsonObject(data.design);
+      const name = (data.name || content.qrName || '').trim();
+      setQrType(type);
+      setQrData({ ...(type === 'STORE' ? migrateLegacyAppContent(content) : content), ...(name ? { qrName: name } : {}) });
+      setQrOptions({ ...DEFAULT_DESIGN, ...design });
+      setIsDynamic(!!data.isDynamic);
+      if (data.id) setProject({ id: data.id, shortCode: data.shortCode ?? '', isDynamic: !!data.isDynamic, name: name || null });
+      setFrozenPayload(data.isDynamic && data.shortCode ? dynamicLink(data.shortCode) : buildStaticPayload(type, content));
+      setHasGenerated(true);
+    };
+    void open();
+    return () => { cancelled = true; };
   }, []);
 
   const handleDataChange = (key: string, value: string) => {
-    setSavedShortcode(null);
     setHasGenerated(false);
+    setSaveNotice(null);
     setQrData((prev: any) => ({ ...prev, [key]: value }));
+  };
+
+  /** Leave edit mode and start a blank code. */
+  const startNewProject = () => {
+    setProject(null);
+    setQrData({});
+    setHasGenerated(false);
+    setSaveNotice(null);
+    window.history.replaceState(null, '', '/');
   };
 
   const handleOptionsChange = (key: string, value: any) => {
@@ -101,50 +154,18 @@ export default function Home() {
   };
 
   const livePayloadString = useMemo(() => {
-    if (savedShortcode) return `https://qr.drninhmai.io.vn/q/${savedShortcode}`;
-    if (isDynamic) return 'https://qr.drninhmai.io.vn/q/preview-dynamic';
-    
-    switch (qrType) {
-      case 'STORE':
-        return buildStaticAppLink(qrData) || 'https://qr.drninhmai.io.vn';
-      case 'URL':
-      case 'MAPS': case 'YOUTUBE': case 'BOOKING': case 'INSTAGRAM': case 'FACEBOOK': case 'TELEGRAM': case 'LINKLIST': case 'MULTIURL': case 'TIKTOK': case 'VIDEO': case 'FORMS': case 'PCR': case 'TWITTER': case 'SNAPCHAT': case 'SPOTIFY': case 'GOOGLEDOC': case 'REVIEW': case 'SHEETS': case 'PAYMENT': case 'LOGO': case 'OFFICE365': case 'SHAPED': case 'PAYPAL': case 'ETSY': case 'LINKEDIN': case 'CRYPTO': case 'CALENDAR': case 'SOCIAL': case 'REDDIT': case 'MENU': case 'TICKETS': case 'EXCEL': case 'VENMO': case 'AMAZON': case '2DBARCODE': case 'UPI': case 'ATTENDANCE': case 'WECHAT': case 'LINE': case 'KAKAOTALK':
-        return qrData.url || 'https://qr.drninhmai.io.vn';
-      case 'TEXT': return qrData.text || 'Nhập văn bản...';
-      case 'WIFI': return `WIFI:S:${qrData.ssid||''};T:${qrData.encryption||'WPA'};P:${qrData.password||''};;`;
-      case 'VCARD': {
-        const parts = [
-          'BEGIN:VCARD',
-          'VERSION:3.0',
-          `N:${qrData.lastName||''};${qrData.firstName||''};;;`,
-          `FN:${[qrData.lastName, qrData.firstName].filter(Boolean).join(' ')}`,
-        ];
-        if (qrData.title) parts.push(`TITLE:${qrData.title}`);
-        if (qrData.company) parts.push(`ORG:${qrData.company}`);
-        if (qrData.mobile || qrData.phone) parts.push(`TEL;TYPE=CELL:${qrData.mobile || qrData.phone}`);
-        if (qrData.workPhone) parts.push(`TEL;TYPE=WORK:${qrData.workPhone}`);
-        if (qrData.email) parts.push(`EMAIL;TYPE=WORK,INTERNET:${qrData.email}`);
-        if (qrData.website) parts.push(`URL:${qrData.website}`);
-        if (qrData.address) parts.push(`ADR;TYPE=WORK:;;${qrData.address};;;;`);
-        if (qrData.notes) parts.push(`NOTE:${qrData.notes}`);
-        parts.push('END:VCARD');
-        return parts.join('\n');
-      }
-      case 'PDF':
-      case 'PNG':
-      case 'FILE':
-      case 'IMAGE': return qrData.url || 'https://qr.drninhmai.io.vn';
-      case 'PHONE': return `tel:${qrData.phone||''}`;
-      case 'SMS': return `SMSTO:${qrData.phone||''}:${qrData.message||''}`;
-      case 'EMAIL': return `mailto:${qrData.email||''}?subject=${encodeURIComponent(qrData.subject||'')}&body=${encodeURIComponent(qrData.message||'')}`;
-      case 'WHATSAPP': return `https://wa.me/${qrData.phone||''}?text=${encodeURIComponent(qrData.message||'')}`;
-      default: return '';
-    }
-  }, [qrType, qrData, isDynamic, savedShortcode]);
+    // Dynamic codes encode the short link, which never changes when the project is edited.
+    if (isDynamic) return project?.isDynamic ? dynamicLink(project.shortCode) : `${SITE_ORIGIN}/q/preview-dynamic`;
+    return buildStaticPayload(qrType, qrData);
+  }, [qrType, qrData, isDynamic, project]);
 
   const [showLoginPopup, setShowLoginPopup] = useState(false);
 
-  const saveToBackend = async () => {
+  /**
+   * Saves the code to "Dự án". The first save creates a project (as a guest if not signed in);
+   * later saves update that same project, unless `asNew` asks for a separate copy.
+   */
+  const saveToBackend = async (asNew = false) => {
     if (qrType === 'STORE') {
       const app = normalizeAppContent(qrData);
       const hasStoreId = !!buildStaticAppLink(qrData);
@@ -157,39 +178,79 @@ export default function Home() {
     setFrozenOptions({...qrOptions});
     setHasGenerated(true);
 
-    const userStr = localStorage.getItem('qr_user');
-    const token = localStorage.getItem('qr_token');
-    if (!userStr || !token) {
-       return;
-    }
-
     setIsSaving(true);
+    setSaveNotice(null);
+    const name = (qrData.qrName || '').trim();
+    const content = qrType === 'STORE'
+      ? { ...normalizeAppContent(qrData), qrName: qrData.qrName || undefined, category: qrData.category || undefined }
+      : qrData;
+    // Switching static <-> dynamic changes what is printed, so that is always a new project.
+    const updating = !asNew && project !== null && project.isDynamic === isDynamic;
+
     try {
-      // The backend takes the owner from the token, not from the body.
-      const res = await fetch('/api/qrcodes', {
-        method: 'POST',
+      // No account needed: a guest session is created on first save, so the QR
+      // still shows up in "Dự án". The backend takes the owner from the token.
+      const send = (token: string, update: boolean) => fetch(update ? `/api/qrcodes/${project!.id}` : '/api/qrcodes', {
+        method: update ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          isDynamic: isDynamic,
-          type: qrType,
-          content: qrType === 'STORE' ? normalizeAppContent(qrData) : qrData,
-          design: qrOptions
-        })
+        body: JSON.stringify(update
+          ? { type: qrType, content, design: qrOptions, name }
+          : { isDynamic, type: qrType, content, design: qrOptions, name }),
       });
-      if (res.status === 401) {
-         alert('Phiên đăng nhập đã hết hạn. Mã QR chưa được lưu vào tài khoản, vui lòng đăng nhập lại.');
+
+      let update = updating;
+      let token = await ensureAuthToken();
+      let res = token ? await send(token, update) : null;
+      if (update && res && (res.status === 401 || res.status === 404)) {
+        if (res.status === 401 && !isGuestSession()) {
+          // Signed-in session expired mid-edit: sign in again and come back to this same project,
+          // never silently fork it (a dynamic code would get a new short link).
+          clearAccount();
+          alert('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để lưu thay đổi cho dự án này.');
+          window.location.assign(`/login?next=${encodeURIComponent(`/?edit=${project!.id}`)}`);
+          setIsSaving(false);
+          return;
+        }
+        if (isDynamic) {
+          alert('Không cập nhật được mã QR động này (dự án đã bị xoá hoặc không còn thuộc phiên này). Mã đã in không thay đổi. Bấm "Lưu thành bản mới" nếu muốn tạo mã mới.');
+          setIsSaving(false);
+          return;
+        }
+      }
+      if (res?.status === 401) {
+        if (isGuestSession()) {
+          // The guest session is no longer valid: start a fresh one and retry once.
+          clearGuest();
+        } else {
+          // Signed-in session expired: save as guest; signing in again moves it back.
+          clearAccount();
+        }
+        token = await ensureAuthToken();
+        update = false;
+        res = token ? await send(token, false) : null;
+      } else if (update && res?.status === 404) {
+        // The project was deleted or belongs to another session: keep the work as a new project.
+        update = false;
+        res = token ? await send(token, false) : null;
+      }
+      if (!res || !res.ok) {
+         alert(isDynamic
+           ? 'Chưa lưu được mã QR động, vui lòng thử lại sau ít phút.'
+           : 'Chưa lưu được vào Dự án (mã QR vẫn tải xuống được). Vui lòng thử lại sau.');
          setIsSaving(false);
          return;
       }
       const data = await res.json();
-      if(data.shortCode) {
-         setSavedShortcode(data.shortCode);
-         if (isDynamic) {
-             setFrozenPayload(`https://qr.drninhmai.io.vn/q/${data.shortCode}`);
-         }
+      if (data.id) {
+         const saved: EditingProject = { id: data.id, shortCode: data.shortCode, isDynamic, name: data.name ?? (name || null) };
+         setProject(saved);
+         setSaveNotice({ kind: update ? 'updated' : 'created', id: data.id });
+         // Keep the edit link in the address bar so a refresh reopens this project.
+         window.history.replaceState(null, '', `/?edit=${data.id}`);
+         if (isDynamic && data.shortCode) setFrozenPayload(dynamicLink(data.shortCode));
       }
     } catch {
-       alert("Lỗi kết nối máy chủ");
+       alert('Lỗi kết nối máy chủ, chưa lưu được vào Dự án.');
     }
     setIsSaving(false);
   };
@@ -264,6 +325,29 @@ export default function Home() {
           <div className="flex flex-col lg:grid lg:grid-cols-12 gap-5 md:gap-6 xl:gap-8 2xl:gap-10">
            {/* Left Column */}
            <div className="lg:col-span-7">
+              {(project || loadingProject) && (
+                <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[var(--accent)]/30 bg-[var(--accent-light)]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 text-[13px]">
+                    <p className="font-semibold text-[var(--foreground)] truncate">
+                      {loadingProject ? 'Đang mở dự án...' : `Đang chỉnh sửa: ${project?.name || qrData.qrName || 'dự án đã lưu'}`}
+                    </p>
+                    {project && (
+                      <p className="mt-0.5 text-[var(--muted)]">
+                        {project.isDynamic
+                          ? 'Mã động: lưu thay đổi sẽ đổi đích đến, mã đã in vẫn dùng được.'
+                          : 'Mã tĩnh: đổi nội dung sẽ đổi hình mã QR, nhớ tải lại và in lại.'}
+                      </p>
+                    )}
+                  </div>
+                  {project && (
+                    <div className="flex shrink-0 gap-2">
+                      <Link href={`/dashboard?open=${project.id}`} className="rounded-xl border border-[var(--border)] bg-white/70 px-3 py-2 text-[12.5px] font-semibold text-[var(--foreground)] hover:bg-white dark:bg-black/20">Xem dự án</Link>
+                      <button onClick={startNewProject} className="rounded-xl bg-[var(--accent)] px-3 py-2 text-[12.5px] font-semibold text-white hover:opacity-90">+ Tạo mã mới</button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Storage Config — Pill Toggle */}
               <div className="mb-5">
                  <div className="flex items-center gap-1.5 mb-3">
@@ -303,6 +387,12 @@ export default function Home() {
                  </div>
               </div>
 
+              {project && project.isDynamic !== isDynamic && (
+                <p className="-mt-3 mb-4 text-[12px] text-amber-600 dark:text-amber-400">
+                  Đổi sang mã {isDynamic ? 'động' : 'tĩnh'} sẽ tạo một dự án mới, dự án cũ giữ nguyên.
+                </p>
+              )}
+
               {/* QR Type Selector */}
               <QRTypeMenu activeType={qrType} onChange={setQrType} />
 
@@ -314,14 +404,31 @@ export default function Home() {
                  <motion.button
                    whileHover={{ scale: 1.01 }}
                    whileTap={{ scale: 0.98 }}
-                   onClick={saveToBackend}
-                   disabled={isSaving}
+                   onClick={() => saveToBackend()}
+                   disabled={isSaving || loadingProject}
                    className="flex-1 py-3.5 rounded-2xl text-[15px] font-semibold text-white bg-gradient-to-r from-[var(--accent)] to-[var(--purple)] flex items-center justify-center gap-2 transition-all disabled:opacity-60 shadow-glow-accent hover:shadow-[0_8px_32px_var(--glow-accent)]"
                  >
-                    {isSaving ? 'Đang xử lý...' : 'Tạo mã QR'}
+                    {isSaving ? 'Đang lưu...' : project && project.isDynamic === isDynamic ? 'Lưu thay đổi' : 'Tạo mã QR'}
                     <ArrowRight className="w-4 h-4" />
                  </motion.button>
+                 {project && project.isDynamic === isDynamic && (
+                   <button
+                     onClick={() => saveToBackend(true)}
+                     disabled={isSaving}
+                     className="sm:w-auto px-5 py-3.5 rounded-2xl text-[14px] font-semibold border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface)] transition disabled:opacity-60"
+                   >
+                     Lưu thành bản mới
+                   </button>
+                 )}
               </div>
+              {saveNotice && (
+                <p className="mt-2 text-center text-[12px] text-[var(--muted)]" role="status">
+                  {saveNotice.kind === 'updated' ? 'Đã cập nhật dự án' : 'Đã lưu vào'}{' '}
+                  <Link href={`/dashboard?open=${saveNotice.id}`} className="font-semibold text-[var(--accent)] hover:underline">
+                    {saveNotice.kind === 'updated' ? 'xem trong Dự án của tôi' : 'Dự án của tôi'}
+                  </Link>.
+                </p>
+              )}
 
            </div>
 
@@ -344,7 +451,7 @@ export default function Home() {
                     animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
                     transition={{ duration: 0.5, ease: [0.25, 0.46, 0.45, 0.94] }}
                   >
-                    <QRPreview dataString={frozenPayload} options={qrOptions} isDynamic={isDynamic} />
+                    <QRPreview dataString={frozenPayload} options={qrOptions} isDynamic={isDynamic} fileName={downloadName(qrData.qrName || project?.name || 'DrNinhMai')} />
                   </motion.div>
               )}
            </div>

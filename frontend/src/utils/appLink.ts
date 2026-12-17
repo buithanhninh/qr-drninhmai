@@ -101,3 +101,16 @@ export function detectPlatform(): MobilePlatform {
   }
   return 'other';
 }
+
+/**
+ * True for an iPhone/iPad web view inside another app (Zalo, Facebook, Messenger, Instagram,
+ * TikTok, Line, ...). These views cannot follow apps.apple.com's redirect to the App Store
+ * (itms-appss://), so the visitor would only see "Không thể truy cập trang".
+ * Safari, Chrome/Firefox/Edge for iOS and SFSafariViewController all include "Safari/".
+ */
+export function isIosInAppBrowser(userAgent: string | null | undefined): boolean {
+  const ua = userAgent || '';
+  if (!/iphone|ipad|ipod/i.test(ua)) return false;
+  if (/Zalo|FBAN|FBAV|FB_IAB|Instagram|Messenger|Line\/|musical_ly|TikTok|BytedanceWebview|MicroMessenger|KAKAOTALK|Telegram|LinkedInApp|Snapchat|Pinterest/i.test(ua)) return true;
+  return !/Safari\//.test(ua);
+}

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { GMAIL_SEND_SCOPE, getGoogleAccessToken, useGoogleAccess } from '@/utils/googleAccess';
 import { useParams } from 'next/navigation';
 import { CalendarDays, MapPin, Users, Ticket, Plus, BarChart3, ArrowLeft, Copy, Check, ExternalLink, Trash2, QrCode, Download, Mail, Clock, Settings } from 'lucide-react';
 
@@ -30,7 +31,9 @@ export default function EventDetailPage() {
 
   useEffect(() => { loadData(); }, [eventCode]);
 
-  const getAccessToken = () => localStorage.getItem('google_access_token') || '';
+  // Gmail permission is asked for only when the organiser sends tickets by email.
+  const gmail = useGoogleAccess(GMAIL_SEND_SCOPE);
+  const getAccessToken = () => getGoogleAccessToken(GMAIL_SEND_SCOPE) || '';
 
   const loadData = async () => {
     try {
@@ -95,7 +98,7 @@ export default function EventDetailPage() {
 
   const handleSendAllEmails = async () => {
     const token = getAccessToken();
-    if (!token) { alert('Vui lòng đăng nhập Google trước để gửi email'); return; }
+    if (!token) { gmail.connect(); alert('Cho phép gửi Gmail trong cửa sổ Google, sau đó bấm gửi lại.'); return; }
     if (!confirm(`Gửi vé đến tất cả khách có email?`)) return;
     setSendingEmail(true);
     setEmailResult(null);
@@ -104,9 +107,9 @@ export default function EventDetailPage() {
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401) {
-          localStorage.removeItem('google_access_token');
+          gmail.reset();
           alert(data.message);
-          window.location.reload();
+          setSendingEmail(false);
           return;
         }
         alert(data.message || 'Lỗi gửi email');
@@ -119,16 +122,16 @@ export default function EventDetailPage() {
 
   const handleSendSingleEmail = async (ticketId: number) => {
     const token = getAccessToken();
-    if (!token) { alert('Vui lòng đăng nhập Google trước để gửi email'); return; }
+    if (!token) { gmail.connect(); alert('Cho phép gửi Gmail trong cửa sổ Google, sau đó bấm gửi lại.'); return; }
     setSendingEmail(true);
     try {
       const res = await fetch('/api/events/send-ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticketId, accessToken: token }) });
       const data = await res.json();
       if (!res.ok) {
         if (res.status === 401) {
-          localStorage.removeItem('google_access_token');
+          gmail.reset();
           alert(data.message);
-          window.location.reload();
+          setSendingEmail(false);
           return;
         }
         alert(data.message || 'Lỗi gửi email');

@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Net;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -43,6 +45,28 @@ builder.Services
         };
     });
 builder.Services.AddAuthorization();
+
+// Guest accounts are created without credentials, so cap how many one client can make.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("guest", context =>
+    {
+        // Only trust cf-connecting-ip when the request comes from our own proxy (Next.js on the
+        // docker network / localhost); otherwise key on the socket address so the header cannot be spoofed.
+        var remote = context.Connection.RemoteIpAddress;
+        var fromProxy = remote != null && (IPAddress.IsLoopback(remote) || IsPrivateAddress(remote));
+        var ip = (fromProxy ? context.Request.Headers["cf-connecting-ip"].FirstOrDefault() : null)
+            ?? remote?.ToString()
+            ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromHours(1),
+            QueueLimit = 0,
+        });
+    });
+});
 
 builder.Services.AddSingleton<QRCodeGeneratorService>();
 builder.Services.AddScoped<GoogleDriveService>();
@@ -126,6 +150,13 @@ using (var scope = appBuild.Services.CreateScope())
         END $$;
     ";
     dbContext.Database.ExecuteSqlRaw(sql);
+
+    // Project management columns (kept separate so a failure above cannot silently skip them).
+    dbContext.Database.ExecuteSqlRaw(@"
+        ALTER TABLE ""QRCodes"" ADD COLUMN IF NOT EXISTS ""Name"" VARCHAR(200);
+        ALTER TABLE ""QRCodes"" ADD COLUMN IF NOT EXISTS ""UpdatedAt"" TIMESTAMP WITH TIME ZONE;
+        CREATE INDEX IF NOT EXISTS ""IX_Analytics_QRCodeId_Timestamp"" ON ""Analytics"" (""QRCodeId"", ""Timestamp"");
+    ");
 }
 // Configure the HTTP request pipeline.
 if (appBuild.Environment.IsDevelopment())
@@ -138,7 +169,17 @@ appBuild.UseHttpsRedirection();
 
 appBuild.UseAuthentication();
 appBuild.UseAuthorization();
+appBuild.UseRateLimiter();
 
 appBuild.MapControllers();
 
 appBuild.Run();
+
+static bool IsPrivateAddress(IPAddress address)
+{
+    if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+    if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        return address.IsIPv6UniqueLocal || address.IsIPv6LinkLocal;
+    var b = address.GetAddressBytes();
+    return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168);
+}

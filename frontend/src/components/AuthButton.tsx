@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { googleLogout } from '@react-oauth/google';
+import { clearGoogleAccessToken } from '@/utils/googleAccess';
 import Link from 'next/link';
 
 export function AuthButton() {
@@ -18,7 +19,7 @@ export function AuthButton() {
     googleLogout();
     localStorage.removeItem('qr_token');
     localStorage.removeItem('qr_user');
-    localStorage.removeItem('google_access_token');
+    clearGoogleAccessToken();
     setUser(null);
     window.location.href = '/';
   };

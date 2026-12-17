@@ -8,6 +8,10 @@ using QR.Backend.Data;
 using QR.Backend.Models;
 using QR.Backend.Services;
 using Google.Apis.Auth;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace QR.Backend.Controllers
 {
@@ -28,59 +32,169 @@ namespace QR.Backend.Controllers
 
         public class GoogleAuthRequest
         {
-            public string AccessToken { get; set; } = string.Empty;
+            /// <summary>Google ID token (JWT) from the "Sign in with Google" button / One Tap. Preferred.</summary>
+            public string? Credential { get; set; }
+            /// <summary>Legacy: OAuth access token from the popup flow.</summary>
+            public string? AccessToken { get; set; }
         }
+
+        private record GoogleIdentity(string Subject, string Email, string Name);
 
         [HttpPost("google")]
         public async Task<IActionResult> GoogleLogin([FromBody] GoogleAuthRequest request)
         {
+            var clientId = _configuration["Authentication:Google:ClientId"];
+            if (string.IsNullOrEmpty(clientId))
+                return StatusCode(500, new { Message = "Google login chưa được cấu hình." });
+
+            GoogleIdentity? identity;
             try
             {
-                using var httpClient = new HttpClient();
-                httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", request.AccessToken);
-                
-                var response = await httpClient.GetAsync("https://www.googleapis.com/oauth2/v3/userinfo");
-                if (!response.IsSuccessStatusCode)
-                {
-                    return BadRequest(new { Message = "Invalid access token from Google." });
-                }
-
-                var content = await response.Content.ReadAsStringAsync();
-                using var doc = System.Text.Json.JsonDocument.Parse(content);
-                var payload = doc.RootElement;
-                
-                string email = payload.GetProperty("email").GetString() ?? "";
-                string name = payload.GetProperty("name").GetString() ?? "Guest";
-
-                // Find or create user
-                var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
-                if (user == null)
-                {
-                    user = new User
-                    {
-                        Email = email,
-                        Role = "User",
-                        CreatedAt = DateTime.UtcNow
-                    };
-                    _context.Users.Add(user);
-                    await _context.SaveChangesAsync();
-                }
-
-                var token = GenerateJwtToken(user, name);
-
-                return Ok(new
-                {
-                    token,
-                    user = new { user.Id, user.Email, name, user.Role }
-                });
+                identity = !string.IsNullOrEmpty(request.Credential)
+                    ? await VerifyGoogleIdToken(request.Credential, clientId)
+                    : !string.IsNullOrEmpty(request.AccessToken)
+                        ? await VerifyGoogleAccessToken(request.AccessToken, clientId)
+                        : null;
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return BadRequest(new { Message = "Authentication failed", Details = ex.Message });
+                identity = null;
             }
+            if (identity == null)
+                return BadRequest(new { Message = "Phiên đăng nhập Google không hợp lệ. Vui lòng thử lại." });
+
+            // Match by Google account first, then by email (links an existing email/password account).
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.GoogleId == identity.Subject)
+                ?? await _context.Users.FirstOrDefaultAsync(u => u.Email == identity.Email);
+            if (user == null)
+            {
+                user = new User { Email = identity.Email, Role = "User", CreatedAt = DateTime.UtcNow };
+                _context.Users.Add(user);
+            }
+            user.GoogleId ??= identity.Subject;
+            if (!user.IsEmailVerified)
+            {
+                // A password set on an unverified account was never proven by the mailbox owner
+                // (anyone can register someone else's address): drop it before trusting the account.
+                user.PasswordHash = null;
+                user.ResetPasswordOtp = null;
+                user.ResetPasswordOtpExpiry = null;
+            }
+            // Google has verified this address.
+            user.IsEmailVerified = true;
+            user.EmailVerificationOtp = null;
+            await _context.SaveChangesAsync();
+
+            var token = GenerateJwtToken(user, identity.Name);
+            return Ok(new
+            {
+                token,
+                user = new { user.Id, user.Email, name = identity.Name, user.Role }
+            });
         }
 
-        private string GenerateJwtToken(User user, string name)
+        // The ID token is signed by Google and its audience must be our own client id,
+        // so a token issued to another app cannot be replayed here.
+        private static async Task<GoogleIdentity?> VerifyGoogleIdToken(string credential, string clientId)
+        {
+            var payload = await GoogleJsonWebSignature.ValidateAsync(credential,
+                new GoogleJsonWebSignature.ValidationSettings { Audience = new[] { clientId } });
+            if (string.IsNullOrEmpty(payload.Email) || !payload.EmailVerified) return null;
+            var name = string.IsNullOrWhiteSpace(payload.Name) ? payload.Email.Split('@')[0] : payload.Name;
+            return new GoogleIdentity(payload.Subject, payload.Email, name);
+        }
+
+        private static async Task<GoogleIdentity?> VerifyGoogleAccessToken(string accessToken, string clientId)
+        {
+            using var httpClient = new HttpClient();
+            // tokeninfo tells us which client the token was issued to; reject tokens minted for other apps.
+            var info = await httpClient.GetAsync($"https://oauth2.googleapis.com/tokeninfo?access_token={Uri.EscapeDataString(accessToken)}");
+            if (!info.IsSuccessStatusCode) return null;
+            using (var infoDoc = System.Text.Json.JsonDocument.Parse(await info.Content.ReadAsStringAsync()))
+            {
+                if (!infoDoc.RootElement.TryGetProperty("aud", out var aud) || aud.GetString() != clientId) return null;
+            }
+
+            httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+            var response = await httpClient.GetAsync("https://www.googleapis.com/oauth2/v3/userinfo");
+            if (!response.IsSuccessStatusCode) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var p = doc.RootElement;
+            var email = p.TryGetProperty("email", out var e) ? e.GetString() : null;
+            var verified = p.TryGetProperty("email_verified", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.True;
+            var sub = p.TryGetProperty("sub", out var s) ? s.GetString() : null;
+            if (string.IsNullOrEmpty(email) || string.IsNullOrEmpty(sub) || !verified) return null;
+            var name = p.TryGetProperty("name", out var n) && !string.IsNullOrWhiteSpace(n.GetString()) ? n.GetString()! : email.Split('@')[0];
+            return new GoogleIdentity(sub, email, name);
+        }
+
+        // ================= GUEST SESSIONS =================
+
+        public const string GuestRole = "Guest";
+
+        /// <summary>
+        /// Creates an anonymous account so visitors can save and list their QR codes without signing in.
+        /// The browser keeps the long-lived token; signing in later moves the projects to the real account.
+        /// </summary>
+        [HttpPost("guest")]
+        [EnableRateLimiting("guest")]
+        public async Task<IActionResult> CreateGuest()
+        {
+            var user = new User { Role = GuestRole, Status = "Active", CreatedAt = DateTime.UtcNow };
+            _context.Users.Add(user);
+            await _context.SaveChangesAsync();
+
+            const string name = "Khách";
+            var token = GenerateJwtToken(user, name, TimeSpan.FromDays(365));
+            return Ok(new { token, user = new { user.Id, name, user.Role } });
+        }
+
+        public class MergeGuestRequest
+        {
+            public string GuestToken { get; set; } = string.Empty;
+        }
+
+        /// <summary>Moves the QR codes of a guest session into the signed-in account.</summary>
+        [HttpPost("merge-guest")]
+        [Authorize]
+        public async Task<IActionResult> MergeGuest([FromBody] MergeGuestRequest request,
+            [FromServices] IOptionsMonitor<JwtBearerOptions> jwtOptions)
+        {
+            if (!int.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var currentUserId))
+                return Unauthorized();
+
+            int guestId;
+            try
+            {
+                var parameters = jwtOptions.Get(JwtBearerDefaults.AuthenticationScheme).TokenValidationParameters;
+                var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
+                var principal = handler.ValidateToken(request.GuestToken, parameters, out _);
+                if (principal.FindFirst("role")?.Value != GuestRole
+                    || !int.TryParse(principal.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out guestId))
+                    return BadRequest(new { Message = "Phiên khách không hợp lệ." });
+            }
+            catch (Exception)
+            {
+                return BadRequest(new { Message = "Phiên khách không hợp lệ." });
+            }
+
+            var target = await _context.Users.FindAsync(currentUserId);
+            if (target == null || target.Role == GuestRole)
+                return BadRequest(new { Message = "Cần đăng nhập bằng tài khoản thật để nhận dự án." });
+
+            var guest = await _context.Users.FindAsync(guestId);
+            if (guest == null || guest.Role != GuestRole || guest.Id == target.Id)
+                return Ok(new { merged = 0 });
+
+            var qrs = await _context.QRCodes.Where(q => q.UserId == guest.Id).ToListAsync();
+            foreach (var qr in qrs) qr.UserId = target.Id;
+            guest.Status = "Merged";
+            await _context.SaveChangesAsync();
+
+            return Ok(new { merged = qrs.Count(q => q.Status == "Active") });
+        }
+
+        private string GenerateJwtToken(User user, string name, TimeSpan? lifetime = null)
         {
             var jwtSettings = _configuration.GetSection("Authentication:Jwt");
             var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings["Key"]!));
@@ -98,7 +212,7 @@ namespace QR.Backend.Controllers
                 issuer: jwtSettings["Issuer"],
                 audience: jwtSettings["Audience"],
                 claims: claims,
-                expires: DateTime.UtcNow.AddDays(7),
+                expires: DateTime.UtcNow.Add(lifetime ?? TimeSpan.FromDays(7)),
                 signingCredentials: creds
             );
 

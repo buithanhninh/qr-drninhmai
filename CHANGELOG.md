@@ -2,6 +2,29 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.7.0] - 2026-12-17
+
+### Added
+
+- Dùng không cần đăng nhập: khách được cấp phiên riêng tự động, mã tạo ra được lưu vào **Dự án của tôi**; khi đăng nhập, toàn bộ dự án của khách tự chuyển sang tài khoản.
+- Trang **Dự án của tôi** mới: lưới/danh sách có ảnh QR thu nhỏ, tìm kiếm, lọc theo loại và tĩnh/động, sắp xếp; xem chi tiết, tải lại PNG/SVG/JPG, đổi tên, nhân bản, xoá; thống kê lượt quét theo ngày, thiết bị, hệ điều hành, trình duyệt.
+- Sửa dự án ngay trong trình tạo mã (`/?edit=…`) và cập nhật tại chỗ; mã động giữ nguyên link đã in. Có thêm "Lưu thành bản mới".
+- Trang `/mo-app` mở App Store cho iPhone khi quét bằng Zalo, Facebook, Messenger, Instagram, TikTok, Line…
+
+### Changed
+
+- Đăng nhập Google bằng nút chính thức và One Tap, chỉ xin tên và email; quyền Google Drive và Gmail chỉ hỏi khi dùng tới tính năng cần chúng.
+- Cổng backend/frontend trong docker-compose chỉ mở cho chính máy chủ (`127.0.0.1`).
+
+### Fixed
+
+- Quét mã Mobile App bằng Zalo (và các app khác) trên iPhone không còn báo "Không thể truy cập trang".
+
+### Security
+
+- Kiểm tra token Google đúng là cấp cho ứng dụng này; email chưa xác minh không còn giữ mật khẩu đặt trước khi đăng nhập Google.
+- Chặn chuyển hướng ra ngoài qua `?next=`; giới hạn tạo phiên khách theo IP thật.
+
 ## [1.6.0] - 2026-12-17
 
 ### Added

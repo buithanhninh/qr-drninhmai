@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCodeStyling from 'qr-code-styling';
-import { toPng, toSvg } from 'html-to-image';
+import { toJpeg, toPng, toSvg } from 'html-to-image';
 import { Download, FileImage } from 'lucide-react';
 
 interface QRPreviewProps {
   dataString: string;
   options: any;
   isDynamic: boolean;
+  /** Download file name without extension. */
+  fileName?: string;
+  /** Hide the static/dynamic badge and footer (e.g. inside the project detail view). */
+  compact?: boolean;
 }
 
-export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
+export function QRPreview({ dataString, options, isDynamic, fileName = 'QR_DrNinhMai', compact = false }: QRPreviewProps) {
   const ref = useRef<HTMLDivElement>(null);
   const exportRef = useRef<HTMLDivElement>(null);
   const qrCode = useRef<QRCodeStyling | null>(null);
@@ -94,16 +98,16 @@ export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
         } else if (ext === 'svg') {
           dataUrl = await toSvg(exportRef.current, { cacheBust: true });
         } else {
-          dataUrl = await toPng(exportRef.current, { pixelRatio: 3, cacheBust: true });
+          dataUrl = await toJpeg(exportRef.current, { pixelRatio: 3, cacheBust: true, backgroundColor: '#ffffff' });
         }
 
         const link = document.createElement('a');
-        link.download = `QR_DrNinhMai.${ext}`;
+        link.download = `${fileName}.${ext}`;
         link.href = dataUrl;
         link.click();
       } else {
         if (qrCode.current) {
-          qrCode.current.download({ name: 'QR_DrNinhMai', extension: ext });
+          qrCode.current.download({ name: fileName, extension: ext });
         }
       }
     } catch (err) {
@@ -141,7 +145,7 @@ export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
   let frameWrapperStyle: React.CSSProperties = { 
      backgroundColor: options.frameTransparent ? 'transparent' : (options.frameBackgroundColor || '#FFFFFF'),
   };
-  let frameWrapperClass = `flex items-center justify-center p-6 bg-white ${isHorizontal ? 'flex-row' : 'flex-col'} ${options.frameTransparent ? 'bg-transparent' : ''}`;
+  let frameWrapperClass = `max-w-full flex items-center justify-center p-6 bg-white ${isHorizontal ? 'flex-row' : 'flex-col'} ${options.frameTransparent ? 'bg-transparent' : ''}`;
   
   if (options.frame && options.frame !== 'none') {
      const isSimple = options.frame.startsWith('simple-');
@@ -164,7 +168,7 @@ export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
     <div className="bg-white dark:bg-[var(--surface)] rounded-3xl p-6 border border-[var(--border)]/40 flex flex-col items-center apple-shadow">
       
       {/* Badge */}
-      <div className="mb-4">
+      <div className={compact ? 'hidden' : 'mb-4'}>
          {isDynamic ? (
             <span className="inline-flex items-center gap-1 bg-[var(--indigo)]/10 text-[var(--indigo)] text-[11px] font-medium px-2.5 py-1 rounded-full">
               <span className="w-1.5 h-1.5 bg-[var(--indigo)] rounded-full animate-pulse" />
@@ -178,7 +182,7 @@ export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
       </div>
 
       {/* QR Code */}
-      <div className="mb-6 p-1 overflow-hidden" style={{ background: 'transparent' }}>
+      <div className="mb-6 p-1 overflow-hidden max-w-full" style={{ background: 'transparent' }}>
         <div ref={exportRef} className={frameWrapperClass} style={frameWrapperStyle}>
           {options.additionalText && (textPos === 'top' || textPos === 'left') && (
             <div 
@@ -189,7 +193,7 @@ export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
             </div>
           )}
 
-          <div ref={ref} className="bg-transparent" />
+          <div ref={ref} className="bg-transparent max-w-full [&>canvas]:!max-w-full [&>canvas]:!h-auto [&>svg]:!max-w-full [&>svg]:!h-auto" />
 
           {options.additionalText && (textPos === 'bottom' || textPos === 'right') && (
             <div 
@@ -220,9 +224,16 @@ export function QRPreview({ dataString, options, isDynamic }: QRPreviewProps) {
            <FileImage className="w-4 h-4" />
            {isDownloading ? 'Đang tạo...' : 'Tải vector SVG'}
         </button>
+        <button
+          onClick={() => onDownload('jpeg')}
+          disabled={isDownloading}
+          className={`w-full py-2 text-[13px] font-medium text-[var(--muted)] hover:text-[var(--foreground)] transition ${isDownloading ? 'opacity-75 cursor-wait' : ''}`}
+        >
+           {isDownloading ? 'Đang tạo...' : 'Tải ảnh JPG'}
+        </button>
       </div>
       
-      <p className="mt-5 text-[11px] text-[var(--muted)] text-center">
+      <p className={compact ? 'hidden' : 'mt-5 text-[11px] text-[var(--muted)] text-center'}>
          Không giới hạn lần quét · Tối ưu in ấn
       </p>
     </div>

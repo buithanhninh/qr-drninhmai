@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
 import { AuthPageShell } from '../../components/AuthPageShell';
+import { GoogleSignIn } from '../../components/GoogleSignIn';
+import { postLoginPath } from '@/utils/session';
 
 export default function RegisterPage() {
     const [name, setName] = useState('');
@@ -66,6 +68,17 @@ export default function RegisterPage() {
                         {error}
                     </motion.div>
                 )}
+
+                <GoogleSignIn text="signup_with" onDone={() => { window.location.href = postLoginPath(); }} />
+
+                <div className="relative my-8">
+                    <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-zinc-800"></div>
+                    </div>
+                    <div className="relative flex justify-center text-xs">
+                        <span className="px-3 text-zinc-500">HOẶC ĐĂNG KÝ BẰNG EMAIL</span>
+                    </div>
+                </div>
 
                 <form onSubmit={handleRegister} className="space-y-4">
                     <div>

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, Suspense } from 'react';
+import { completeLogin } from '@/utils/session';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { AuthPageShell } from '../../components/AuthPageShell';
@@ -56,8 +57,7 @@ function VerifyEmailContent() {
             const data = await res.json();
 
             if (res.ok) {
-                localStorage.setItem('qr_token', data.token);
-                localStorage.setItem('qr_user', JSON.stringify(data.user));
+                await completeLogin(data);
                 window.location.href = '/dashboard';
             } else {
                 setError(data.message || 'Xác thực thất bại.');
