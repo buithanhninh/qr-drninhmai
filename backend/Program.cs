@@ -1,4 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using QR.Backend.Data;
 using QR.Backend.Services;
 
@@ -13,6 +17,32 @@ builder.Services.AddSwaggerGen();
 // Setup DbContext
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+// JWT validation must mirror AuthController.GenerateJwtToken (HS256, same key/issuer/audience).
+var jwtSection = builder.Configuration.GetSection("Authentication:Jwt");
+var jwtKey = jwtSection["Key"];
+// With no key configured, use a random one so no token validates (instead of crashing at startup).
+var jwtKeyBytes = string.IsNullOrEmpty(jwtKey) ? RandomNumberGenerator.GetBytes(64) : Encoding.UTF8.GetBytes(jwtKey);
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        // Keep raw claim names ("sub") instead of mapping to the long ClaimTypes URIs.
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtSection["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = jwtSection["Audience"],
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
+            NameClaimType = "name",
+            RoleClaimType = "role",
+        };
+    });
+builder.Services.AddAuthorization();
 
 builder.Services.AddSingleton<QRCodeGeneratorService>();
 builder.Services.AddScoped<GoogleDriveService>();
@@ -106,6 +136,7 @@ if (appBuild.Environment.IsDevelopment())
 
 appBuild.UseHttpsRedirection();
 
+appBuild.UseAuthentication();
 appBuild.UseAuthorization();
 
 appBuild.MapControllers();

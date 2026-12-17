@@ -1,13 +1,16 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QR.Backend.Data;
 using QR.Backend.Models;
 using QR.Backend.Services;
+using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
 
 namespace QR.Backend.Controllers
 {
     [ApiController]
+    [Authorize]
     [Route("api/[controller]")]
     public class QRCodesController : ControllerBase
     {
@@ -20,9 +23,12 @@ namespace QR.Backend.Controllers
             _qrService = qrService;
         }
 
+        // User id comes from the validated JWT "sub" claim, never from the request.
+        private int? CurrentUserId =>
+            int.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var id) ? id : null;
+
         public class CreateQRRequest
         {
-            public int? UserId { get; set; }
             public bool IsDynamic { get; set; }
             public string Type { get; set; } = string.Empty;
             public JsonElement Content { get; set; }
@@ -32,9 +38,12 @@ namespace QR.Backend.Controllers
         [HttpPost]
         public async Task<IActionResult> CreateQRCode([FromBody] CreateQRRequest request)
         {
+            var userId = CurrentUserId;
+            if (userId == null) return Unauthorized();
+
             var qrCode = new QRCode
             {
-                UserId = request.UserId,
+                UserId = userId,
                 IsDynamic = request.IsDynamic,
                 Type = request.Type,
                 Content = request.Content.GetRawText(),
@@ -73,8 +82,25 @@ namespace QR.Backend.Controllers
             });
         }
 
-        [HttpGet("{userId}")]
+        [HttpGet("mine")]
+        public async Task<IActionResult> GetMyQRs()
+        {
+            var userId = CurrentUserId;
+            if (userId == null) return Unauthorized();
+            return await ListQRsFor(userId.Value);
+        }
+
+        // Legacy route kept for clients still calling /api/qrcodes/{userId}; only your own id is allowed.
+        [HttpGet("{userId:int}")]
         public async Task<IActionResult> GetUserQRs(int userId)
+        {
+            var currentUserId = CurrentUserId;
+            if (currentUserId == null) return Unauthorized();
+            if (currentUserId != userId) return Forbid();
+            return await ListQRsFor(userId);
+        }
+
+        private async Task<IActionResult> ListQRsFor(int userId)
         {
             var qrs = await _context.QRCodes
                 .Where(q => q.UserId == userId && q.Status == "Active")
@@ -88,11 +114,15 @@ namespace QR.Backend.Controllers
             return Ok(qrs);
         }
 
-        [HttpDelete("{id}")]
+        [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteQRCode(int id)
         {
+            var userId = CurrentUserId;
+            if (userId == null) return Unauthorized();
+
             var qrCode = await _context.QRCodes.FindAsync(id);
-            if (qrCode == null)
+            // Another user's QR is reported as not found so ids cannot be probed.
+            if (qrCode == null || qrCode.UserId != userId || qrCode.Status == "Deleted")
             {
                 return NotFound();
             }

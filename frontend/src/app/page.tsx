@@ -158,25 +158,29 @@ export default function Home() {
     setHasGenerated(true);
 
     const userStr = localStorage.getItem('qr_user');
-    if (!userStr) {
+    const token = localStorage.getItem('qr_token');
+    if (!userStr || !token) {
        return;
     }
 
     setIsSaving(true);
     try {
-      const userId = JSON.parse(userStr).id;
-
+      // The backend takes the owner from the token, not from the body.
       const res = await fetch('/api/qrcodes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          userId: userId,
           isDynamic: isDynamic,
           type: qrType,
           content: qrType === 'STORE' ? normalizeAppContent(qrData) : qrData,
           design: qrOptions
         })
       });
+      if (res.status === 401) {
+         alert('Phiên đăng nhập đã hết hạn. Mã QR chưa được lưu vào tài khoản, vui lòng đăng nhập lại.');
+         setIsSaving(false);
+         return;
+      }
       const data = await res.json();
       if(data.shortCode) {
          setSavedShortcode(data.shortCode);
