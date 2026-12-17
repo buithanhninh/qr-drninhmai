@@ -1,5 +1,5 @@
 'use client';
-import { Link2, Type, Wifi, Contact, FileText, Image as ImageIcon, ShoppingBag, Map, Mic, MessageCircle, PlaySquare, CalendarDays, Camera, Globe, Send, Mail, List, Presentation, Phone, Music, Video, Star, Table, CreditCard, MessageSquare, Palette, LayoutGrid, Shapes, ShoppingBasket, Briefcase, Bitcoin, Calendar, Share2, MenuSquare, File, Ticket, Sheet, Banknote, ShoppingCart, QrCode, SmartphoneNfc, Users, X, ChevronRight } from 'lucide-react';
+import { Link2, Type, Wifi, Contact, FileText, Image as ImageIcon, Map, Mic, MessageCircle, PlaySquare, CalendarDays, Camera, Globe, Send, Mail, List, Presentation, Phone, Music, Video, Star, Table, CreditCard, MessageSquare, Palette, LayoutGrid, Shapes, ShoppingBasket, Briefcase, Bitcoin, Calendar, Share2, MenuSquare, File, Ticket, Sheet, Banknote, ShoppingCart, QrCode, SmartphoneNfc, Smartphone, Users, X, ChevronRight } from 'lucide-react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { useState, useRef, useEffect } from 'react';
@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const TYPES = [
   { id: 'URL', label: 'URL / Link', icon: Link2 },
+  { id: 'STORE', label: 'Mobile App', icon: Smartphone },
   { id: 'IMAGE', label: 'Image', icon: ImageIcon },
   { id: 'PDF', label: 'PDF', icon: FileText },
   { id: 'TEXT', label: 'Text', icon: Type },
@@ -14,7 +15,6 @@ const TYPES = [
   { id: 'MAPS', label: 'Maps', icon: Map },
   { id: 'VCARD', label: 'vCard', icon: Contact },
   { id: 'EMAIL', label: 'E-mail', icon: Mail },
-  { id: 'STORE', label: 'App Markets', icon: ShoppingBag },
   { id: 'WHATSAPP', label: 'WhatsApp', icon: MessageCircle },
   { id: 'YOUTUBE', label: 'YouTube', icon: PlaySquare },
   { id: 'BOOKING', label: 'Booking', icon: CalendarDays },

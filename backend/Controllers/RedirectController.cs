@@ -54,18 +54,25 @@ namespace QR.Backend.Controllers
             using (JsonDocument doc = JsonDocument.Parse(qrCode.Content))
             {
                 var root = doc.RootElement;
-                if (root.TryGetProperty("url", out var urlElement))
+                var type = qrCode.Type.ToUpperInvariant();
+                if ((type == "STORE" || type == "APP") && (HasHttpUrl(root, "iosUrl") || HasHttpUrl(root, "androidUrl")))
+                {
+                    // Smart app link: one QR code for both iOS and Android.
+                    var platform = DetectMobilePlatform(analytics.UserAgent);
+                    var iosUrl = GetHttpUrl(root, "iosUrl");
+                    var androidUrl = GetHttpUrl(root, "androidUrl");
+                    if (platform == "ios" && iosUrl != null)
+                        redirectUrl = iosUrl;
+                    else if (platform == "android" && androidUrl != null)
+                        redirectUrl = androidUrl;
+                    else
+                        // Desktop, iPadOS reporting as Mac, or a store link missing for this OS:
+                        // the landing page re-detects client-side and shows both store buttons.
+                        redirectUrl = $"/a/{Uri.EscapeDataString(shortCode)}";
+                }
+                else if (root.TryGetProperty("url", out var urlElement))
                 {
                     redirectUrl = urlElement.GetString() ?? "";
-                }
-                else if (qrCode.Type.ToUpper() == "APP")
-                {
-                    // Detect device and route
-                    var ua = analytics.UserAgent?.ToLower() ?? "";
-                    if (ua.Contains("iphone") || ua.Contains("ipad"))
-                        redirectUrl = root.GetProperty("iosUrl").GetString() ?? "";
-                    else
-                        redirectUrl = root.GetProperty("androidUrl").GetString() ?? "";
                 }
                 else if (qrCode.Type.ToUpper() == "VCARD")
                 {
@@ -85,5 +92,23 @@ namespace QR.Backend.Controllers
             // If it's a vCard or other type, we just return the payload text for them to consume
             return Ok(qrCode.Content);
         }
+
+        internal static string DetectMobilePlatform(string? userAgent)
+        {
+            var ua = userAgent?.ToLowerInvariant() ?? "";
+            if (ua.Contains("android")) return "android";
+            if (ua.Contains("iphone") || ua.Contains("ipad") || ua.Contains("ipod")) return "ios";
+            return "other";
+        }
+
+        private static string? GetHttpUrl(JsonElement root, string property)
+        {
+            if (!root.TryGetProperty(property, out var el) || el.ValueKind != JsonValueKind.String) return null;
+            var value = el.GetString();
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return null;
+            return uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp ? uri.ToString() : null;
+        }
+
+        private static bool HasHttpUrl(JsonElement root, string property) => GetHttpUrl(root, property) != null;
     }
 }

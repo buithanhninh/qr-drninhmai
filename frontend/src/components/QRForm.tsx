@@ -1,3 +1,4 @@
+import { parseAppleId, parseAndroidPackage } from '@/utils/appLink';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface QRFormProps {
@@ -21,7 +22,7 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
           exit={{ opacity: 0, y: -6 }}
           transition={{ duration: 0.15, ease: [0.25, 0.46, 0.45, 0.94] }}
         >
-          {['URL', 'STORE', 'MAPS', 'YOUTUBE', 'BOOKING', 'INSTAGRAM', 'FACEBOOK', 'TELEGRAM', 'LINKLIST', 'MULTIURL', 'TIKTOK', 'VIDEO', 'FORMS', 'PCR', 'TWITTER', 'SNAPCHAT', 'SPOTIFY', 'GOOGLEDOC', 'REVIEW', 'SHEETS', 'PAYMENT', 'LOGO', 'OFFICE365', 'SHAPED', 'PAYPAL', 'ETSY', 'LINKEDIN', 'CRYPTO', 'CALENDAR', 'SOCIAL', 'REDDIT', 'MENU', 'TICKETS', 'EXCEL', 'VENMO', 'AMAZON', '2DBARCODE', 'UPI', 'ATTENDANCE', 'WECHAT', 'LINE', 'KAKAOTALK'].includes(type) && (
+          {['URL', 'MAPS', 'YOUTUBE', 'BOOKING', 'INSTAGRAM', 'FACEBOOK', 'TELEGRAM', 'LINKLIST', 'MULTIURL', 'TIKTOK', 'VIDEO', 'FORMS', 'PCR', 'TWITTER', 'SNAPCHAT', 'SPOTIFY', 'GOOGLEDOC', 'REVIEW', 'SHEETS', 'PAYMENT', 'LOGO', 'OFFICE365', 'SHAPED', 'PAYPAL', 'ETSY', 'LINKEDIN', 'CRYPTO', 'CALENDAR', 'SOCIAL', 'REDDIT', 'MENU', 'TICKETS', 'EXCEL', 'VENMO', 'AMAZON', '2DBARCODE', 'UPI', 'ATTENDANCE', 'WECHAT', 'LINE', 'KAKAOTALK'].includes(type) && (
             <div>
               <label className={labelClass}>
                 {type === 'YOUTUBE' ? 'Đường dẫn YouTube' : 
@@ -42,6 +43,40 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
               />
             </div>
           )}
+
+          {type === 'STORE' && (() => {
+            const appleId = parseAppleId(data.iosUrl);
+            const pkg = parseAndroidPackage(data.androidUrl);
+            const hint = (raw: string | undefined, ok: boolean, okText: string, badText: string) =>
+              raw ? (
+                <p className={`mt-1 text-[12px] ${ok ? 'text-emerald-600' : 'text-amber-600'}`}>{ok ? okText : badText}</p>
+              ) : null;
+            return (
+              <div className="space-y-3">
+                <p className="text-[12px] leading-relaxed text-[var(--muted)] bg-[var(--surface)] rounded-xl px-3 py-2">
+                  Một mã QR duy nhất: iPhone/iPad mở App Store, Android mở Google Play, máy tính hiển thị cả hai nút tải.
+                </p>
+                <div>
+                  <label className={labelClass}>Tên ứng dụng (tuỳ chọn)</label>
+                  <input value={data.appName || ''} onChange={(e) => onChange('appName', e.target.value)} placeholder="VD: QR DrNinhMai" className={inputClass} />
+                </div>
+                <div>
+                  <label className={labelClass}>Link App Store (iOS)</label>
+                  <input value={data.iosUrl || ''} onChange={(e) => onChange('iosUrl', e.target.value)} type="url" placeholder="https://apps.apple.com/vn/app/.../id123456789" className={inputClass} />
+                  {hint(data.iosUrl, !!appleId, `✓ Apple ID: ${appleId}`, 'Không nhận ra link App Store (cần dạng apps.apple.com/.../id123456789)')}
+                </div>
+                <div>
+                  <label className={labelClass}>Link Google Play (Android)</label>
+                  <input value={data.androidUrl || ''} onChange={(e) => onChange('androidUrl', e.target.value)} type="url" placeholder="https://play.google.com/store/apps/details?id=com.example.app" className={inputClass} />
+                  {hint(data.androidUrl, !!pkg, `✓ Package: ${pkg}`, 'Không nhận ra link Google Play (cần dạng play.google.com/store/apps/details?id=...)')}
+                </div>
+                <div>
+                  <label className={labelClass}>Website dự phòng cho máy tính (tuỳ chọn, chỉ mã QR động)</label>
+                  <input value={data.fallbackUrl || ''} onChange={(e) => onChange('fallbackUrl', e.target.value)} type="url" placeholder="https://..." className={inputClass} />
+                </div>
+              </div>
+            );
+          })()}
 
           {['TEXT'].includes(type) && (
             <div>

@@ -6,7 +6,29 @@ import { QRForm } from '../components/QRForm';
 import { QRCustomizer } from '../components/QRCustomizer';
 import { QRPreview } from '../components/QRPreview';
 import { IntroExperience } from '../components/IntroExperience';
+import { buildStaticAppLink, parseAppleId, parseAndroidPackage, appStoreUrl, playStoreUrl, safeHttpUrl } from '../utils/appLink';
 import { Zap, ArrowRight, QrCode, Sparkles, Download, Shield, Palette, Globe } from 'lucide-react';
+
+// Store full, normalised store URLs so the backend redirect can use them directly.
+function normalizeAppContent(data: any) {
+  const appleId = parseAppleId(data.iosUrl);
+  const pkg = parseAndroidPackage(data.androidUrl);
+  return {
+    appName: (data.appName || '').trim() || undefined,
+    iosUrl: appleId ? appStoreUrl(appleId) : safeHttpUrl(data.iosUrl) || undefined,
+    androidUrl: pkg ? playStoreUrl(pkg) : safeHttpUrl(data.androidUrl) || undefined,
+    fallbackUrl: safeHttpUrl(data.fallbackUrl) || undefined,
+  };
+}
+
+// STORE codes created before the smart app link only had { url }: map it onto the new fields.
+function migrateLegacyAppContent(data: any) {
+  if (!data?.url || data.iosUrl || data.androidUrl) return data;
+  const { url, ...rest } = data;
+  if (parseAppleId(url)) return { ...rest, iosUrl: url };
+  if (parseAndroidPackage(url)) return { ...rest, androidUrl: url };
+  return { ...rest, fallbackUrl: rest.fallbackUrl || url };
+}
 
 export default function Home() {
   const [qrType, setQrType] = useState('URL');
@@ -46,7 +68,7 @@ export default function Home() {
          if (typeof data.content === 'string') {
             try { parsedContent = JSON.parse(data.content); } catch(e) {}
          }
-         setQrData(parsedContent || {});
+         setQrData(data.type === 'STORE' ? migrateLegacyAppContent(parsedContent || {}) : (parsedContent || {}));
 
          let parsedDesign = data.design;
          if (typeof data.design === 'string') {
@@ -83,8 +105,10 @@ export default function Home() {
     if (isDynamic) return 'https://qr.drninhmai.io.vn/q/preview-dynamic';
     
     switch (qrType) {
-      case 'URL': 
-      case 'STORE': case 'MAPS': case 'YOUTUBE': case 'BOOKING': case 'INSTAGRAM': case 'FACEBOOK': case 'TELEGRAM': case 'LINKLIST': case 'MULTIURL': case 'TIKTOK': case 'VIDEO': case 'FORMS': case 'PCR': case 'TWITTER': case 'SNAPCHAT': case 'SPOTIFY': case 'GOOGLEDOC': case 'REVIEW': case 'SHEETS': case 'PAYMENT': case 'LOGO': case 'OFFICE365': case 'SHAPED': case 'PAYPAL': case 'ETSY': case 'LINKEDIN': case 'CRYPTO': case 'CALENDAR': case 'SOCIAL': case 'REDDIT': case 'MENU': case 'TICKETS': case 'EXCEL': case 'VENMO': case 'AMAZON': case '2DBARCODE': case 'UPI': case 'ATTENDANCE': case 'WECHAT': case 'LINE': case 'KAKAOTALK':
+      case 'STORE':
+        return buildStaticAppLink(qrData) || 'https://qr.drninhmai.io.vn';
+      case 'URL':
+      case 'MAPS': case 'YOUTUBE': case 'BOOKING': case 'INSTAGRAM': case 'FACEBOOK': case 'TELEGRAM': case 'LINKLIST': case 'MULTIURL': case 'TIKTOK': case 'VIDEO': case 'FORMS': case 'PCR': case 'TWITTER': case 'SNAPCHAT': case 'SPOTIFY': case 'GOOGLEDOC': case 'REVIEW': case 'SHEETS': case 'PAYMENT': case 'LOGO': case 'OFFICE365': case 'SHAPED': case 'PAYPAL': case 'ETSY': case 'LINKEDIN': case 'CRYPTO': case 'CALENDAR': case 'SOCIAL': case 'REDDIT': case 'MENU': case 'TICKETS': case 'EXCEL': case 'VENMO': case 'AMAZON': case '2DBARCODE': case 'UPI': case 'ATTENDANCE': case 'WECHAT': case 'LINE': case 'KAKAOTALK':
         return qrData.url || 'https://qr.drninhmai.io.vn';
       case 'TEXT': return qrData.text || 'Nhập văn bản...';
       case 'WIFI': return `WIFI:S:${qrData.ssid||''};T:${qrData.encryption||'WPA'};P:${qrData.password||''};;`;
@@ -121,6 +145,14 @@ export default function Home() {
   const [showLoginPopup, setShowLoginPopup] = useState(false);
 
   const saveToBackend = async () => {
+    if (qrType === 'STORE') {
+      const app = normalizeAppContent(qrData);
+      const hasStoreId = !!buildStaticAppLink(qrData);
+      if (isDynamic ? !(app.iosUrl || app.androidUrl) : !hasStoreId) {
+        alert('Vui lòng nhập ít nhất một link App Store hoặc Google Play hợp lệ.');
+        return;
+      }
+    }
     setFrozenPayload(livePayloadString);
     setFrozenOptions({...qrOptions});
     setHasGenerated(true);
@@ -141,7 +173,7 @@ export default function Home() {
           userId: userId,
           isDynamic: isDynamic,
           type: qrType,
-          content: qrData,
+          content: qrType === 'STORE' ? normalizeAppContent(qrData) : qrData,
           design: qrOptions
         })
       });
