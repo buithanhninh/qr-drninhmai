@@ -2,6 +2,14 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.7.1] - 2026-12-17
+
+### Fixed
+
+- Nút "Tiếp tục với Google" không mở cửa sổ đăng nhập khi trình duyệt chưa đăng nhập sẵn tài khoản Google: chuyển nút về chế độ popup cổ điển (One Tap vẫn dùng FedCM).
+- Google chỉ được khởi tạo một lần cho cả nút và One Tap (trước đây khởi tạo hai lần, cấu hình sau ghi đè cấu hình trước).
+- Mở trang từ Zalo, Facebook, Messenger, Instagram, TikTok…: thay nút Google (bị Google chặn) bằng hướng dẫn mở bằng trình duyệt, nút "Mở bằng Chrome" (Android) và "Sao chép liên kết".
+
 ## [1.7.0] - 2026-12-17
 
 ### Added

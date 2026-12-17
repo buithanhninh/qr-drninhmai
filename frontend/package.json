@@ -1,6 +1,6 @@
 {
   "name": "qr-drninhmai",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "description": "Modern QR code generator, event ticketing and check-in platform.",
   "license": "MIT",
