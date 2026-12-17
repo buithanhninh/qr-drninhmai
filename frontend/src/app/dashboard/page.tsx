@@ -9,8 +9,9 @@ export default function Dashboard() {
     useEffect(() => {
         const loadDashboard = async () => {
             const userStr = localStorage.getItem('qr_user');
-            if (!userStr) {
-                window.location.href = '/';
+            const token = localStorage.getItem('qr_token');
+            if (!userStr || !token) {
+                window.location.href = '/login';
                 return;
             }
             
@@ -18,9 +19,18 @@ export default function Dashboard() {
             setUser(userData);
             
             try {
-                const res = await fetch(`/api/qrcodes/${userData.id}`);
+                const res = await fetch('/api/qrcodes/mine', {
+                    headers: { Authorization: `Bearer ${token}` },
+                });
+                if (res.status === 401) {
+                    // Token expired or invalid: drop the stale session and sign in again.
+                    localStorage.removeItem('qr_token');
+                    localStorage.removeItem('qr_user');
+                    window.location.href = '/login';
+                    return;
+                }
                 const data = await res.json();
-                setQrs(data);
+                setQrs(Array.isArray(data) ? data : []);
             } catch (err) {
                 console.error("Lỗi khi tải dữ liệu:", err);
             } finally {
@@ -34,7 +44,16 @@ export default function Dashboard() {
     const handleDelete = async (id: number) => {
         if (!confirm('Bạn có chắc chắn muốn xóa vĩnh viễn dự án này? Thao tác này không thể hoàn tác!')) return;
         try {
-            const res = await fetch(`/api/qrcodes/${id}`, { method: 'DELETE' });
+            const token = localStorage.getItem('qr_token');
+            const res = await fetch(`/api/qrcodes/${id}`, {
+                method: 'DELETE',
+                headers: { Authorization: `Bearer ${token ?? ''}` },
+            });
+            if (res.status === 401) {
+                alert('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+                window.location.href = '/login';
+                return;
+            }
             if (res.ok) {
                 setQrs(qrs.filter(qr => qr.id !== id));
             } else {
