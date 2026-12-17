@@ -2,6 +2,20 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.6.0] - 2026-12-17
+
+### Added
+
+- Quét mã QR chuyển tiếp ngay: `/q/{mã}` trả chuyển hướng 302 thẳng tới đích phía máy chủ, bỏ trang chờ 1.5s; mã Mobile App tĩnh (`/a`) cũng chuyển thẳng iPhone/Android tới App Store/Google Play.
+
+### Security
+
+- Các API mã QR (`/api/qrcodes`) bắt buộc đăng nhập JWT; chủ sở hữu lấy từ token, chỉ xem/xoá được mã của chính mình. Bảng điều khiển dùng `/api/qrcodes/mine`.
+
+### Fixed
+
+- Link cửa hàng có ký tự tiếng Việt (đã mã hoá phần trăm) không còn gây lỗi 500 khi chuyển hướng.
+
 ## [1.5.0] - 2026-08-16
 
 ### Added
