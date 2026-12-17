@@ -30,11 +30,13 @@ export default function VCardPage() {
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[var(--background)] flex items-center justify-center">
-                <div className="animate-pulse flex flex-col items-center">
-                   <div className="w-24 h-24 bg-[var(--surface-raised)] rounded-full mb-4"></div>
-                   <div className="h-4 bg-[var(--surface-raised)] w-32 rounded mb-2"></div>
-                   <div className="h-3 bg-[var(--surface-raised)] w-24 rounded"></div>
+            <div className="min-h-screen bg-[var(--background)]">
+                <div data-page-shell className="app-page-shell min-h-screen flex items-center justify-center">
+                    <div className="animate-pulse flex flex-col items-center">
+                       <div className="w-24 h-24 bg-[var(--surface-raised)] rounded-full mb-4"></div>
+                       <div className="h-4 bg-[var(--surface-raised)] w-32 rounded mb-2"></div>
+                       <div className="h-3 bg-[var(--surface-raised)] w-24 rounded"></div>
+                    </div>
                 </div>
             </div>
         );
@@ -42,10 +44,12 @@ export default function VCardPage() {
 
     if (error || !data) {
         return (
-            <div className="min-h-screen bg-[var(--background)] flex flex-col items-center justify-center text-center p-6">
-                <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mb-4 text-3xl">!</div>
-                <h2 className="text-xl font-bold mb-2 text-[var(--foreground)]">Không tìm thấy danh thiếp</h2>
-                <p className="text-[var(--muted)]">Mã quét không hợp lệ hoặc danh thiếp đã bị khoá.</p>
+            <div className="min-h-screen bg-[var(--background)]">
+                <div data-page-shell className="app-page-shell min-h-screen flex flex-col items-center justify-center text-center py-10">
+                    <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mb-4 text-3xl">!</div>
+                    <h2 className="text-xl font-bold mb-2 text-[var(--foreground)]">Không tìm thấy danh thiếp</h2>
+                    <p className="text-[var(--muted)]">Mã quét không hợp lệ hoặc danh thiếp đã bị khoá.</p>
+                </div>
             </div>
         );
     }
@@ -83,11 +87,22 @@ export default function VCardPage() {
     };
 
     return (
-        <div className="min-h-screen bg-gray-50 dark:bg-black pb-20 sm:p-6 lg:p-8 font-sans">
+        <div className="min-h-screen bg-gray-50 dark:bg-black font-sans">
+          <div data-page-shell className="app-page-shell min-h-screen py-4 sm:py-6 lg:py-8">
+            <div className="app-page-shell-utility min-h-[calc(100vh-2rem)] gap-10 sm:min-h-[calc(100vh-3rem)] lg:min-h-[calc(100vh-4rem)]">
+              <section className="hidden max-w-2xl xl:block">
+                <p className="text-sm font-bold uppercase tracking-[0.2em] text-indigo-500">Danh thiếp số</p>
+                <h1 className="mt-5 text-5xl font-extrabold tracking-tight text-[var(--foreground)] 2xl:text-6xl">{fullName || 'Thông tin liên hệ'}</h1>
+                <p className="mt-4 text-xl text-[var(--muted)]">{[title, company].filter(Boolean).join(' · ') || 'Lưu thông tin liên hệ chỉ với một chạm.'}</p>
+                <div className="mt-10 max-w-xl rounded-3xl border border-[var(--border)]/50 bg-white/70 p-6 text-[var(--muted)] shadow-sm backdrop-blur dark:bg-[var(--surface)]/70">
+                  Xem thông tin chính, gọi điện, gửi email hoặc lưu trực tiếp vào danh bạ thiết bị.
+                </div>
+              </section>
+
             <motion.div 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="max-w-md mx-auto bg-white dark:bg-[var(--surface)] sm:border sm:border-[var(--border)]/40 sm:rounded-[32px] sm:apple-shadow-lg overflow-hidden min-h-screen sm:min-h-0"
+                className="w-full max-w-md justify-self-end bg-white dark:bg-[var(--surface)] border border-[var(--border)]/40 rounded-[32px] apple-shadow-lg overflow-hidden"
             >
                 {/* Header / Cover */}
                 <div className="h-32 bg-gradient-to-br from-blue-500 via-indigo-500 to-purple-600 relative">
@@ -189,6 +204,8 @@ export default function VCardPage() {
                     )}
                 </div>
             </motion.div>
+            </div>
+          </div>
         </div>
     );
 }

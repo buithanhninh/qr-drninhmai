@@ -8,7 +8,7 @@ export const metadata = {
 export default function AboutPage() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 py-12 lg:py-24">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-page-shell className="app-page-shell">
         
         {/* Header Title */}
         <div className="text-center mb-16">
@@ -28,7 +28,7 @@ export default function AboutPage() {
             <div className="md:w-2/5 p-8 md:p-10 flex flex-col items-center justify-center bg-gradient-to-b from-blue-50/50 to-purple-50/50 dark:from-blue-900/10 dark:to-purple-900/10">
               <div className="relative w-48 h-48 md:w-56 md:h-56 rounded-full overflow-hidden border-4 border-white dark:border-zinc-800 shadow-2xl mb-6 ring-4 ring-purple-100 dark:ring-purple-900/30">
                 <img 
-                  src="https://bilitool.vn/images/bs-mai.jpg" 
+                  src="/author-mai.svg"
                   alt="ThS. BS. Ninh Thị Phương Mai"
                   className="w-full h-full object-cover"
                 />

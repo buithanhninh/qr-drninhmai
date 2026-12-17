@@ -8,7 +8,7 @@ export const metadata = {
 export default function ContactPage() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 py-12 lg:py-24 animate-fadeIn">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-page-shell className="app-page-shell">
         
         {/* Header */}
         <div className="text-center mb-16">

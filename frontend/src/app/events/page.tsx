@@ -31,12 +31,16 @@ export default function EventsPage() {
     Cancelled: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
   };
 
-  if (loading) return <div className="p-20 text-center animate-pulse text-gray-500">Đang tải sự kiện...</div>;
+  if (loading) return (
+    <div data-page-shell className="app-page-shell py-20 text-center animate-pulse text-gray-500">
+      Đang tải sự kiện...
+    </div>
+  );
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div data-page-shell className="app-page-shell py-10">
       {/* Header */}
-      <div className="flex items-center justify-between mb-10">
+      <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white flex items-center gap-3">
             <div className="w-10 h-10 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg">
@@ -69,7 +73,7 @@ export default function EventsPage() {
           </a>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {events.map(evt => (
             <a
               key={evt.id}

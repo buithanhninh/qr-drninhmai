@@ -54,7 +54,7 @@ export default function FAQPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 py-12 lg:py-24 animate-fadeIn">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-page-shell className="app-page-shell">
         
         {/* Header */}
         <div className="text-center mb-16">
@@ -67,7 +67,7 @@ export default function FAQPage() {
         </div>
 
         {/* FAQ List */}
-        <div className="space-y-12">
+        <div className="grid gap-8 xl:grid-cols-2 xl:items-start">
           {faqs.map((category, catIdx) => (
             <div key={catIdx}>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center">

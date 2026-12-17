@@ -2,6 +2,7 @@
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
+import { AuthPageShell } from '../../components/AuthPageShell';
 
 function VerifyEmailContent() {
     const searchParams = useSearchParams();
@@ -72,7 +73,7 @@ function VerifyEmailContent() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="w-full max-w-md bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-6 sm:p-8 z-10 shadow-2xl"
+            className="w-full max-w-xl bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-6 sm:p-8 xl:p-10 z-10 shadow-2xl"
         >
             <div className="text-center mb-8">
                 <div className="mx-auto w-16 h-16 bg-blue-500/10 text-blue-500 rounded-full flex items-center justify-center mb-4">
@@ -139,15 +140,10 @@ function VerifyEmailContent() {
 
 export default function VerifyEmailPage() {
     return (
-        <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center relative overflow-hidden px-4">
-            <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0">
-                <div className="absolute top-[20%] left-[-10%] w-[40%] h-[40%] bg-indigo-600/20 blur-[120px] rounded-full pointer-events-none"></div>
-                <div className="absolute bottom-[20%] right-[-10%] w-[40%] h-[40%] bg-blue-600/20 blur-[120px] rounded-full pointer-events-none"></div>
-            </div>
-            
+        <AuthPageShell>
             <Suspense fallback={<div className="text-white z-10">Đang tải...</div>}>
                 <VerifyEmailContent />
             </Suspense>
-        </div>
+        </AuthPageShell>
     );
 }

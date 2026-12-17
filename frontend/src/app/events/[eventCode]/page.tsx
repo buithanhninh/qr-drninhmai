@@ -145,14 +145,22 @@ export default function EventDetailPage() {
     setTimeout(() => setCopied(''), 2000);
   };
 
-  if (loading) return <div className="p-20 text-center animate-pulse text-gray-500">Đang tải sự kiện...</div>;
-  if (!evt) return <div className="p-20 text-center text-red-500">Không tìm thấy sự kiện</div>;
+  if (loading) return (
+    <div data-page-shell className="app-page-shell py-20 text-center animate-pulse text-gray-500">
+      Đang tải sự kiện...
+    </div>
+  );
+  if (!evt) return (
+    <div data-page-shell className="app-page-shell py-20 text-center text-red-500">
+      Không tìm thấy sự kiện
+    </div>
+  );
 
   const regUrl = `https://qr.drninhmai.io.vn/register/${eventCode}`;
   const scanUrl = `https://qr.drninhmai.io.vn/scan/${eventCode}`;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div data-page-shell className="app-page-shell py-10">
       <a href="/events" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-purple-600 transition mb-6">
         <ArrowLeft className="w-4 h-4" /> Quay lại danh sách
       </a>

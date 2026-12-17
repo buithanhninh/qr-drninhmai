@@ -2,6 +2,25 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.5.0] - 2026-08-16
+
+### Added
+
+- Loại mã QR **Mobile App**: một mã duy nhất tự mở App Store trên iPhone/iPad và Google Play trên Android; máy tính hiển thị cả hai nút tải. Hỗ trợ cả mã tĩnh (`/a?i=…&p=…`, chỉ nhận ID cửa hàng) và mã động.
+- Thêm browser regression audit cho đủ 26 route tại `1440px`, `1920px`, `2560px` và mobile `390px`, kèm screenshot desktop/mobile.
+
+### Changed
+
+- Chuẩn hóa toàn bộ giao diện theo page shell desktop rộng tối đa `2080px`, giúp các trang dùng gần toàn bộ viewport thay vì co vào giữa.
+- Mở rộng bố cục trang nội dung, dashboard và sự kiện; bảng dữ liệu tự cuộn ngang trong vùng nội dung thay vì làm tràn trang.
+- Thiết kế lại các trang tài khoản và utility theo bố cục hai cột trên desktop, đồng thời giữ form, danh thiếp, vé và QR ở chiều rộng dễ đọc.
+
+### Fixed
+
+- Bổ sung shell nhất quán cho mọi trạng thái loading, lỗi và thành công trên toàn bộ route.
+- Loại bỏ horizontal overflow trên desktop và mobile; giữ heading, font chữ, form, thẻ và bảng trong viewport.
+- Thay ảnh tác giả ngoài miền bị trình duyệt chặn bằng asset nội bộ ổn định.
+
 ## [1.4.1] - 2026-08-15
 
 ### Fixed

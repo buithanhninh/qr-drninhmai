@@ -8,7 +8,7 @@ export const metadata = {
 export default function InstructionsPage() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 py-12 lg:py-24 animate-fadeIn">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-page-shell className="app-page-shell">
         
         {/* Header */}
         <div className="text-center mb-16">
@@ -21,7 +21,7 @@ export default function InstructionsPage() {
         </div>
 
         {/* Content Blocks */}
-        <div className="space-y-12">
+        <div className="grid gap-8 xl:grid-cols-2 xl:items-start">
             
             {/* Step 1 */}
             <div className="bg-white dark:bg-zinc-900 rounded-3xl p-8 md:p-12 shadow-sm border border-gray-100 dark:border-zinc-800 relative overflow-hidden">

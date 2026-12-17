@@ -45,13 +45,21 @@ export default function Dashboard() {
         }
     };
 
-    if (loading) return <div className="p-20 text-center animate-pulse">Đang nạp dữ liệu...</div>;
+    if (loading) return (
+        <div data-page-shell className="app-page-shell py-20 text-center animate-pulse">
+            Đang nạp dữ liệu...
+        </div>
+    );
     
-    if (!user) return null;
+    if (!user) return (
+        <div data-page-shell className="app-page-shell py-20 text-center text-gray-500">
+            Không thể tải thông tin tài khoản.
+        </div>
+    );
 
     return (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-            <div className="mb-8 flex items-center justify-between">
+        <div data-page-shell className="app-page-shell py-10">
+            <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white">Dự án của Tôi</h1>
                     <p className="text-gray-500 mt-2">Quản lý và thống kê toàn bộ mã QR Code mà bạn đã khởi tạo.</p>
@@ -61,8 +69,8 @@ export default function Dashboard() {
                 </a>
             </div>
 
-            <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow border border-gray-100 dark:border-zinc-800 overflow-hidden">
-                <table className="w-full text-left border-collapse">
+            <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow border border-gray-100 dark:border-zinc-800 overflow-x-auto">
+                <table className="w-full min-w-[960px] text-left border-collapse">
                     <thead>
                         <tr className="bg-gray-50 dark:bg-zinc-800/50 border-b border-gray-100 dark:border-zinc-800">
                             <th className="px-6 py-4 font-semibold text-gray-600 dark:text-gray-300 text-sm">Loại Dữ Liệu</th>

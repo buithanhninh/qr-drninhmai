@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
+import { AuthPageShell } from '../../components/AuthPageShell';
 
 export default function RegisterPage() {
     const [name, setName] = useState('');
@@ -44,17 +45,12 @@ export default function RegisterPage() {
     };
 
     return (
-        <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center relative overflow-hidden px-4">
-            <div className="absolute top-0 left-0 w-full h-full overflow-hidden z-0">
-                <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-600/20 blur-[120px] rounded-full pointer-events-none"></div>
-                <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-600/20 blur-[120px] rounded-full pointer-events-none"></div>
-            </div>
-
+        <AuthPageShell>
             <motion.div 
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.4 }}
-                className="w-full max-w-md bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-8 z-10 shadow-2xl"
+                className="w-full max-w-xl bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-6 sm:p-8 xl:p-10 z-10 shadow-2xl"
             >
                 <div className="text-center mb-8">
                     <h1 className="text-3xl font-bold text-white mb-2 tracking-tight">Tạo tài khoản mới</h1>
@@ -143,6 +139,6 @@ export default function RegisterPage() {
                     </Link>
                 </p>
             </motion.div>
-        </div>
+        </AuthPageShell>
     );
 }

@@ -235,7 +235,7 @@ export default function Home() {
         {/* Subtle dot pattern background */}
         <div className="absolute inset-0 dot-pattern opacity-30 pointer-events-none" />
 
-        <div className="relative max-w-[2080px] mx-auto px-4 sm:px-6 lg:px-10 2xl:px-16 pt-7 md:pt-10 pb-28 md:pb-16">
+        <div data-page-shell className="app-page-shell relative pt-7 md:pt-10 pb-28 md:pb-16">
           {/* Section heading */}
           <motion.div
             className="mb-7 md:mb-9 flex flex-col gap-4 md:flex-row md:items-end md:justify-between"
@@ -358,7 +358,7 @@ export default function Home() {
         <div className="absolute inset-0 bg-[var(--section-bg)]" />
         <div className="absolute inset-0 dot-pattern opacity-20 pointer-events-none" />
 
-        <div className="relative max-w-[1020px] mx-auto px-4 sm:px-6 py-20 md:py-28">
+        <div className="app-page-shell relative py-20 md:py-28">
           {/* Title */}
           <motion.div
             className="text-center mb-14"

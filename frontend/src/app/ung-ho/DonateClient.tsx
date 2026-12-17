@@ -31,10 +31,10 @@ export function DonateClient() {
   ];
 
   return (
-    <div className="min-h-screen bg-white dark:bg-black font-sans">
+    <div data-page-shell className="min-h-screen bg-white dark:bg-black font-sans">
       {/* Hero */}
       <div className="relative overflow-hidden bg-[var(--surface)] border-b border-[var(--border)]/40">
-        <div className="max-w-[980px] mx-auto px-4 sm:px-6 pt-20 pb-16 relative">
+        <div className="app-page-shell pt-20 pb-16 relative">
           <div className="text-center">
             <motion.div 
                animate={{ y: [0, -10, 0] }} 
@@ -51,7 +51,7 @@ export function DonateClient() {
         </div>
       </div>
 
-      <div className="max-w-[980px] mx-auto px-4 sm:px-6 py-12 pb-24">
+      <div className="app-page-shell py-12 pb-24">
         {/* Story */}
         <div className="bg-white dark:bg-[var(--surface)] rounded-[32px] p-8 md:p-10 border border-[var(--border)]/40 apple-shadow-lg mb-12">
           <div className="flex items-start gap-5 mb-6">

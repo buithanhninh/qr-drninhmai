@@ -10,7 +10,7 @@ export const metadata = {
 export default function ArticlesPage() {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 py-12 lg:py-24 animate-fadeIn">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-page-shell className="app-page-shell">
         
         <div className="text-center mb-16">
           <h1 className="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 mb-6 tracking-tight">
@@ -21,7 +21,7 @@ export default function ArticlesPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-8">
           {articles.map((article, idx) => (
             <div key={idx} className="bg-white dark:bg-zinc-900 rounded-3xl border border-gray-100 dark:border-zinc-800 overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 group flex flex-col relative">
               <Link href={`/articles/${article.slug}`} className="absolute inset-0 z-10"><span className="sr-only">Đọc bài viết {article.title}</span></Link>

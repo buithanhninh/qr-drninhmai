@@ -2,6 +2,7 @@ import React from 'react';
 import { articles } from '../../../../data/articles';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const resolvedParams = await params;
@@ -30,7 +31,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
 
   return (
     <div className="min-h-screen bg-white dark:bg-zinc-950 py-12 lg:py-24 animate-fadeIn">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div data-page-shell className="app-page-shell">
         
         <div className="mb-8">
             <Link href="/articles" className="inline-flex items-center text-sm font-bold text-purple-600 dark:text-purple-400 hover:text-purple-800 dark:hover:text-purple-300 transition-colors">
@@ -78,7 +79,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
         <div className="mt-20 pt-10 border-t border-gray-100 dark:border-zinc-800">
             <div className="flex items-center space-x-4">
                 <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-purple-200 dark:border-purple-800 shadow-sm">
-                    <img src="https://bilitool.vn/images/bs-mai.jpg" alt="Author" className="w-full h-full object-cover" />
+                    <Image src="/author-mai.svg" alt="ThS. BS. Ninh Thị Phương Mai" width={64} height={64} className="w-full h-full object-cover" />
                 </div>
                 <div>
                    <h4 className="font-bold text-gray-900 dark:text-white">ThS. BS. Ninh Thị Phương Mai</h4>

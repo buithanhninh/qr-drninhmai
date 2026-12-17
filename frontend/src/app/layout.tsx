@@ -71,7 +71,7 @@ export default function RootLayout({
           {/* ═══════ NAVBAR — Apple-style ═══════ */}
           <nav data-intro-shell suppressHydrationWarning className="fixed w-full z-50 border-b border-[var(--border)]/50 backdrop-blur-xl backdrop-saturate-150 bg-[var(--background)]/88 shadow-[0_1px_0_rgba(15,23,42,0.03)]">
             <div className="nav-gradient-line" />
-            <div className="max-w-[2080px] mx-auto px-4 sm:px-6 lg:px-10 2xl:px-16">
+            <div className="app-page-shell">
               <div className="flex justify-between items-center h-[64px]">
                 {/* Left: Logo */}
                 <Link href="/" className="flex-shrink-0 flex items-center gap-2" aria-label="QR.DrNinhMai - Trang chủ">
@@ -131,7 +131,7 @@ export default function RootLayout({
           {/* ═══════ FOOTER — Premium ═══════ */}
           <footer data-intro-shell suppressHydrationWarning className="relative overflow-hidden border-t border-[var(--border)]/50 py-9 sm:py-12 mt-14 sm:mt-20">
             <div className="absolute inset-0 bg-[var(--section-bg)]" />
-            <div className="relative max-w-[2080px] mx-auto px-4 sm:px-6 lg:px-10 2xl:px-16">
+            <div className="app-page-shell relative">
               <div className="grid grid-cols-2 md:grid-cols-5 gap-6 md:gap-8">
                 {/* Brand */}
                 <div className="col-span-2 md:col-span-1">

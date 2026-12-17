@@ -40,8 +40,16 @@ export default function TicketPage() {
     qrCode.current.append(qrRef.current);
   }, [ticket]);
 
-  if (loading) return <div className="p-20 text-center animate-pulse">Đang tải vé...</div>;
-  if (!ticket || ticket.message) return <div className="p-20 text-center text-red-500">Vé không tồn tại</div>;
+  if (loading) return (
+    <div data-page-shell className="app-page-shell py-20 text-center animate-pulse">
+      Đang tải vé...
+    </div>
+  );
+  if (!ticket || ticket.message) return (
+    <div data-page-shell className="app-page-shell py-20 text-center text-red-500">
+      Vé không tồn tại
+    </div>
+  );
 
   const evt = ticket.event;
   const isCheckedIn = ticket.status === 'CheckedIn';
@@ -55,8 +63,26 @@ export default function TicketPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 dark:from-zinc-950 dark:to-zinc-900 flex items-center justify-center p-4 py-10">
-      <div className="w-full max-w-sm">
+    <div className="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 dark:from-zinc-950 dark:to-zinc-900">
+      <div data-page-shell className="app-page-shell min-h-screen py-10">
+        <div className="app-page-shell-utility min-h-[calc(100vh-5rem)] gap-10">
+          <section className="hidden max-w-2xl xl:block">
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-purple-600 dark:text-purple-400">Vé điện tử</p>
+            <h1 className="mt-5 text-5xl font-extrabold tracking-tight text-gray-900 dark:text-white 2xl:text-6xl">{evt.title}</h1>
+            <p className="mt-5 text-lg leading-relaxed text-gray-600 dark:text-gray-300">Xuất trình mã QR trên vé tại cổng check-in. Giữ màn hình sáng và không chia sẻ mã vé cho người khác.</p>
+            <div className="mt-10 grid max-w-2xl grid-cols-2 gap-4">
+              <div className="rounded-2xl border border-white/60 bg-white/70 p-5 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Tham dự viên</p>
+                <p className="mt-2 text-lg font-bold text-gray-900 dark:text-white">{ticket.attendeeName || '—'}</p>
+              </div>
+              <div className="rounded-2xl border border-white/60 bg-white/70 p-5 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70">
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Trạng thái</p>
+                <p className="mt-2 text-lg font-bold text-gray-900 dark:text-white">{ticket.status}</p>
+              </div>
+            </div>
+          </section>
+
+      <div className="w-full max-w-sm justify-self-end">
         {/* Ticket Card */}
         <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-zinc-800 overflow-hidden relative">
           
@@ -136,6 +162,8 @@ export default function TicketPage() {
               <p className="text-[10px] text-gray-300 dark:text-gray-600 mt-1">Powered by QR.DrNinhMai</p>
             </div>
           </div>
+        </div>
+      </div>
         </div>
       </div>
     </div>

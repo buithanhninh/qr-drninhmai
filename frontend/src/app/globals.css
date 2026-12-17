@@ -39,7 +39,8 @@
   --hero-text: #0a0a0a;
   --hero-sub: #4b5563;
   --section-bg: #f5f7fb;
-  --content-width: 1200px;
+  --content-width: 2080px;
+  --page-shell-padding: clamp(1rem, 2.5vw, 4rem);
   --reading-width: 760px;
   --radius-card: 24px;
 }
@@ -108,6 +109,31 @@ body {
 
 button, a, input, select, textarea {
   scroll-margin-top: 88px;
+}
+
+.app-page-shell {
+  width: 100%;
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding-left: max(var(--page-shell-padding), env(safe-area-inset-left));
+  padding-right: max(var(--page-shell-padding), env(safe-area-inset-right));
+}
+
+.app-page-shell-content,
+.app-page-shell-auth,
+.app-page-shell-utility {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 1280px) {
+  .app-page-shell-auth,
+  .app-page-shell-utility {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 0.72fr);
+    align-items: center;
+    gap: clamp(3rem, 6vw, 8rem);
+  }
 }
 
 @media (min-width: 1024px) {

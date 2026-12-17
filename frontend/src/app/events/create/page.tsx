@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import Link from 'next/link';
 import { CalendarDays, MapPin, Users, ArrowLeft, Sparkles } from 'lucide-react';
 
 export default function CreateEventPage() {
@@ -41,8 +42,9 @@ export default function CreateEventPage() {
 
   if (result) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-16 text-center">
-        <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-gray-100 dark:border-zinc-800 p-10 shadow-xl">
+      <div data-page-shell className="app-page-shell py-16">
+        <div className="mx-auto max-w-2xl text-center">
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-gray-100 dark:border-zinc-800 p-10 shadow-xl">
           <div className="w-20 h-20 bg-gradient-to-br from-green-400 to-emerald-500 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg shadow-green-500/20">
             <Sparkles className="w-10 h-10 text-white" />
           </div>
@@ -67,12 +69,13 @@ export default function CreateEventPage() {
           </div>
 
           <div className="flex gap-3">
-            <a href={`/events/${result.eventCode}`} className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3.5 rounded-xl font-bold shadow-lg hover:shadow-xl transition text-center">
+            <Link href={`/events/${result.eventCode}`} className="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 text-white py-3.5 rounded-xl font-bold shadow-lg hover:shadow-xl transition text-center">
               Quản Lý Sự Kiện →
-            </a>
-            <a href="/events" className="px-6 py-3.5 rounded-xl font-bold border-2 border-gray-200 dark:border-zinc-700 hover:bg-gray-50 dark:hover:bg-zinc-800 transition text-center">
+            </Link>
+            <Link href="/events" className="px-6 py-3.5 rounded-xl font-bold border-2 border-gray-200 dark:border-zinc-700 hover:bg-gray-50 dark:hover:bg-zinc-800 transition text-center">
               Danh Sách
-            </a>
+            </Link>
+          </div>
           </div>
         </div>
       </div>
@@ -80,14 +83,15 @@ export default function CreateEventPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <a href="/events" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-purple-600 transition mb-6">
-        <ArrowLeft className="w-4 h-4" /> Quay lại danh sách
-      </a>
+    <div data-page-shell className="app-page-shell py-10">
+      <div className="mx-auto max-w-3xl">
+        <Link href="/events" className="inline-flex items-center gap-2 text-sm font-semibold text-gray-500 hover:text-purple-600 transition mb-6">
+          <ArrowLeft className="w-4 h-4" /> Quay lại danh sách
+        </Link>
 
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-gray-100 dark:border-zinc-800 shadow-xl overflow-hidden">
-        <div className="h-2 bg-gradient-to-r from-purple-500 via-indigo-500 to-blue-500" />
-        <div className="p-6 md:p-8">
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-gray-100 dark:border-zinc-800 shadow-xl overflow-hidden">
+          <div className="h-2 bg-gradient-to-r from-purple-500 via-indigo-500 to-blue-500" />
+          <div className="p-6 md:p-8">
           <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white mb-2">Tạo Sự Kiện Mới</h1>
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-8">Điền thông tin sự kiện để bắt đầu phát hành vé QR check-in.</p>
 
@@ -186,6 +190,7 @@ export default function CreateEventPage() {
               {saving ? 'Đang Tạo...' : '✨ Tạo Sự Kiện'}
             </button>
           </form>
+          </div>
         </div>
       </div>
     </div>

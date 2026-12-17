@@ -22,10 +22,12 @@ export default function CheckInRedirectPage() {
   }, [ticketCode]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="text-center">
-        <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-gray-500">Đang chuyển hướng đến vé của bạn...</p>
+    <div className="min-h-screen bg-gray-50 dark:bg-black">
+      <div data-page-shell className="app-page-shell min-h-screen flex items-center justify-center py-10">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-gray-500">Đang chuyển hướng đến vé của bạn...</p>
+        </div>
       </div>
     </div>
   );

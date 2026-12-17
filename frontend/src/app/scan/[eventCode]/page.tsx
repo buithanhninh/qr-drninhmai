@@ -140,13 +140,28 @@ export default function ScanPage() {
     };
   }, []);
 
-  if (!evt) return <div className="p-20 text-center animate-pulse">Đang tải...</div>;
+  if (!evt) return (
+    <div data-page-shell className="app-page-shell py-20 text-center animate-pulse">
+      Đang tải...
+    </div>
+  );
 
   // Auth Screen
   if (!authenticated) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-zinc-950 dark:to-zinc-900 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-zinc-800 p-8 max-w-sm w-full text-center">
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-zinc-950 dark:to-zinc-900">
+        <div data-page-shell className="app-page-shell min-h-screen py-10">
+          <div className="app-page-shell-utility min-h-[calc(100vh-5rem)] gap-10">
+            <section className="hidden max-w-2xl xl:block">
+              <p className="text-sm font-bold uppercase tracking-[0.2em] text-blue-600 dark:text-blue-400">Gate scanner</p>
+              <h1 className="mt-5 text-5xl font-extrabold tracking-tight text-gray-900 dark:text-white 2xl:text-6xl">{evt.title}</h1>
+              <p className="mt-5 max-w-xl text-lg leading-relaxed text-gray-600 dark:text-gray-300">Xác thực nhân sự cổng vào trước khi mở camera. Mã bảo mật giúp ngăn check-in trái phép.</p>
+              <div className="mt-10 inline-flex items-center gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm font-bold text-blue-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-300">
+                <Shield className="h-5 w-5" /> Phiên quét được bảo vệ
+              </div>
+            </section>
+
+        <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl border border-gray-100 dark:border-zinc-800 p-8 max-w-sm w-full justify-self-end text-center">
           <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-lg">
             <Shield className="w-8 h-8 text-white" />
           </div>
@@ -165,6 +180,8 @@ export default function ScanPage() {
             🔓 Mở Camera Quét
           </button>
         </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -172,6 +189,7 @@ export default function ScanPage() {
   // Scanner Screen
   return (
     <div className="min-h-screen bg-black text-white relative">
+      <div data-page-shell className="app-page-shell min-h-screen">
       {/* Top Bar */}
       <div className="fixed top-0 left-0 right-0 z-30 bg-black/80 backdrop-blur-md p-4 flex items-center justify-between border-b border-zinc-800">
         <div>
@@ -186,8 +204,20 @@ export default function ScanPage() {
       </div>
 
       {/* Camera View */}
-      <div className="pt-16 pb-20 flex items-center justify-center min-h-screen">
-        <div id="qr-reader" className="w-full max-w-md" style={{ display: scanResult ? 'none' : 'block' }} />
+      <div className="app-page-shell-utility min-h-screen gap-10 pt-20 pb-24">
+        <section className="hidden max-w-2xl xl:block">
+          <p className="text-sm font-bold uppercase tracking-[0.2em] text-green-400">Đang quét trực tiếp</p>
+          <h1 className="mt-5 text-5xl font-extrabold tracking-tight 2xl:text-6xl">{evt.title}</h1>
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-gray-400">Đưa mã QR của khách vào khung camera. Kết quả check-in hiển thị toàn màn hình ngay sau khi xác thực.</p>
+          <div className="mt-10 inline-flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900 px-5 py-4">
+            <Users className="h-5 w-5 text-green-400" />
+            <span className="font-bold text-green-400">{checkedCount}</span>
+            <span className="text-sm text-gray-400">/ {totalCount} khách đã check-in</span>
+          </div>
+        </section>
+
+        <div className="flex min-h-[calc(100vh-11rem)] items-center justify-center">
+          <div id="qr-reader" className="w-full max-w-md" style={{ display: scanResult ? 'none' : 'block' }} />
 
         {/* Scan Result Overlay */}
         {scanResult && (
@@ -223,6 +253,7 @@ export default function ScanPage() {
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Bottom Bar */}
@@ -231,6 +262,7 @@ export default function ScanPage() {
           <Camera className="w-4 h-4" />
           <span>Hướng camera vào mã QR trên vé</span>
         </div>
+      </div>
       </div>
     </div>
   );
