@@ -83,13 +83,20 @@ export function buildStaticAppLink(data: { iosUrl?: string; androidUrl?: string 
 
 export type MobilePlatform = 'ios' | 'android' | 'other';
 
-export function detectPlatform(): MobilePlatform {
-  if (typeof navigator === 'undefined') return 'other';
-  const ua = navigator.userAgent || '';
+/** User-Agent based detection, usable on the server. iPadOS 13+ looks like a Mac here ("other"). */
+export function detectPlatformFromUserAgent(userAgent: string | null | undefined): MobilePlatform {
+  const ua = userAgent || '';
   if (/android/i.test(ua)) return 'android';
   if (/iphone|ipad|ipod/i.test(ua)) return 'ios';
+  return 'other';
+}
+
+export function detectPlatform(): MobilePlatform {
+  if (typeof navigator === 'undefined') return 'other';
+  const fromUa = detectPlatformFromUserAgent(navigator.userAgent);
+  if (fromUa !== 'other') return fromUa;
   // iPadOS 13+ reports itself as desktop Safari ("Macintosh") but has touch.
-  if (/macintosh/i.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1) {
+  if (/macintosh/i.test(navigator.userAgent || '') && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1) {
     return 'ios';
   }
   return 'other';

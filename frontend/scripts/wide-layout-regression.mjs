@@ -36,7 +36,6 @@ const routes = [
   '/events',
   '/events/create',
   '/events/wide-layout',
-  '/q/wide-layout',
   '/vcard/wide-layout',
   '/ticket/wide-layout',
   '/register/wide-layout',

@@ -1,27 +1,21 @@
-'use client';
-import { useMemo, useSyncExternalStore } from 'react';
-import { AppLinkLanding, type AppLinkTargets } from '@/components/AppLinkLanding';
-import { appStoreUrl, parseAndroidPackage, parseAppleId, playStoreUrl } from '@/utils/appLink';
-
-const subscribeNoop = () => () => {};
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import StaticAppLinkClient from './StaticAppLinkClient';
+import { appStoreUrl, detectPlatformFromUserAgent, parseAndroidPackage, parseAppleId, playStoreUrl } from '@/utils/appLink';
 
 // Static smart app link: /a?i=<appleId>&p=<androidPackage>
 // Only store identifiers are accepted, so this page can never redirect to an arbitrary site.
-export default function StaticAppLinkPage() {
-  // null during SSR/hydration, the query string afterwards.
-  const search = useSyncExternalStore<string | null>(subscribeNoop, () => window.location.search, () => null);
+// iPhone/Android are redirected on the server before any HTML is sent; everyone else gets
+// the client page, which re-detects iPadOS and otherwise shows both store buttons.
+export default async function StaticAppLinkPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = await searchParams;
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const appleId = parseAppleId(first(query.i));
+  const pkg = parseAndroidPackage(first(query.p));
 
-  const targets = useMemo<AppLinkTargets | null>(() => {
-    if (search === null) return null;
-    const params = new URLSearchParams(search);
-    const appleId = parseAppleId(params.get('i'));
-    const pkg = parseAndroidPackage(params.get('p'));
-    if (!appleId && !pkg) return null;
-    return {
-      iosUrl: appleId ? appStoreUrl(appleId) : null,
-      androidUrl: pkg ? playStoreUrl(pkg) : null,
-    };
-  }, [search]);
+  const platform = detectPlatformFromUserAgent((await headers()).get('user-agent'));
+  if (platform === 'ios' && appleId) redirect(appStoreUrl(appleId));
+  if (platform === 'android' && pkg) redirect(playStoreUrl(pkg));
 
-  return <AppLinkLanding targets={targets} loading={search === null} error={search !== null && !targets} />;
+  return <StaticAppLinkClient />;
 }

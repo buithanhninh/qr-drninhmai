@@ -106,7 +106,7 @@ namespace QR.Backend.Controllers
             if (!root.TryGetProperty(property, out var el) || el.ValueKind != JsonValueKind.String) return null;
             var value = el.GetString();
             if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) return null;
-            return uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp ? uri.ToString() : null;
+            return uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp ? uri.AbsoluteUri : null;
         }
 
         private static bool HasHttpUrl(JsonElement root, string property) => GetHttpUrl(root, property) != null;
