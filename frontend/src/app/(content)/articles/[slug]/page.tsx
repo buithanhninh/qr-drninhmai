@@ -3,15 +3,17 @@ import { articles } from '../../../../data/articles';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { pageMetadata } from '../../../_components/site';
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const resolvedParams = await params;
   const article = articles.find(a => a.slug === resolvedParams.slug);
-  if (!article) return { title: 'Bài viết không tồn tại' };
+  if (!article) return { title: 'Bài viết không tồn tại', robots: { index: false } };
 
+  const base = pageMetadata({ title: article.title, description: article.excerpt });
   return {
-    title: `${article.title} | QR.DrNinhMai`,
-    description: article.excerpt,
+    ...base,
+    openGraph: { ...base.openGraph, type: 'article' },
   };
 }
 
@@ -52,7 +54,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<{ 
             </h1>
             <div className="p-6 bg-purple-50 dark:bg-purple-900/10 border-l-4 border-purple-500 rounded-r-xl">
                 <p className="text-lg text-gray-700 dark:text-gray-300 font-medium italic m-0">
-                    "{article.excerpt}"
+                    &ldquo;{article.excerpt}&rdquo;
                 </p>
             </div>
         </div>

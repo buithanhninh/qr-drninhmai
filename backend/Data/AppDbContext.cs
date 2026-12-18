@@ -81,6 +81,12 @@ namespace QR.Backend.Data
                 .HasForeignKey(s => s.EventId)
                 .OnDelete(DeleteBehavior.Cascade);
 
+            // One check-in per ticket and session (also created idempotently in Program.cs for existing DBs).
+            modelBuilder.Entity<EventCheckIn>()
+                .HasIndex(c => new { c.TicketId, c.SessionId })
+                .IsUnique()
+                .HasDatabaseName("UX_EventCheckIns_TicketId_SessionId");
+
             modelBuilder.Entity<EventCheckIn>()
                 .HasOne(c => c.Session)
                 .WithMany()

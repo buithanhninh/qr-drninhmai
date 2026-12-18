@@ -1,7 +1,7 @@
 import Image from 'next/image';
 
 export const metadata = {
-  title: 'Giới Thiệu Tác Giả & Cố Vấn Chuyên Môn | QR.DrNinhMai',
+  title: 'Giới Thiệu Tác Giả & Cố Vấn Chuyên Môn',
   description: 'Thông tin về ThS. BS. Ninh Thị Phương Mai - Tác giả & Cố vấn chuyên môn của hệ sinh thái phần mềm QR.DrNinhMai',
 };
 

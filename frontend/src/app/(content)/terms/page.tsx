@@ -1,9 +1,10 @@
 import React from 'react';
+import { pageMetadata } from '../../_components/site';
 
-export const metadata = {
-  title: 'Điều Khoản & DMCA | QR.DrNinhMai',
-  description: 'Điều khoản dịch vụ và chính sách bản quyền (DMCA) dành cho nền tảng QR.DrNinhMai.',
-};
+export const metadata = pageMetadata({
+  title: 'Điều khoản sử dụng và bản quyền',
+  description: 'Điều khoản dịch vụ và chính sách bản quyền (DMCA) của QR.DrNinhMai.',
+});
 
 export default function TermsPage() {
   return (
@@ -23,7 +24,7 @@ export default function TermsPage() {
             <p>Khi sử dụng công cụ khởi tạo Mã QR của DrNinhMai (QR.DrNinhMai.io.vn), bạn thừa nhận rằng bạn đã tinh ý đọc, hiểu và đồng ý tuân thủ toàn bộ thoả thuận quy định này. Nếu không đồng ý, xin từ chối cung cấp dịch vụ hoặc sử dụng công cụ hệ thống.</p>
 
             <h2>2. Phạm vi sử dụng và Giới hạn miễn trừ</h2>
-            <p>Hệ thống cung cấp phần mềm dạng "Nguyên bản" (As Is). Chúng tôi miễn trừ 100% trách nhiệm đối với:</p>
+            <p>Hệ thống cung cấp phần mềm dạng “nguyên trạng” (as is). Chúng tôi miễn trừ 100% trách nhiệm đối với:</p>
             <ul>
                 <li><strong>Nội dung đích:</strong> Người dùng chịu hoàn toàn trách nhiệm trước pháp luật về văn bản, đường dẫn (URL), tệp đính kèm (PDF/Image) được giấu bên trong Mã QR.</li>
                 <li><strong>Mã QR Động & Tính liên tục:</strong> Trong trường hợp server gián đoạn hoặc tên miền thay đổi, các Link chuyển hướng (Dynamic QR) có thể không hoạt động như mong muốn. Người dùng phải thiết lập Backup dự phòng.</li>

@@ -1,9 +1,11 @@
 import React from 'react';
+import Link from 'next/link';
+import { pageMetadata } from '../../_components/site';
 
-export const metadata = {
-  title: 'Ứng Dụng Thực Tế (Cases) | Y Khoa & Đời Sống | QR.DrNinhMai',
-  description: 'Khám phá các case study ứng dụng thực tế sự ưu việt của QR.DrNinhMai trong lĩnh vực Chăm sóc Sức khoẻ, Nhi Khoa, và Quản trị Doanh nghiệp.',
-};
+export const metadata = pageMetadata({
+  title: 'Ứng dụng thực tế',
+  description: 'Các ví dụ dùng mã QR trong chăm sóc sức khoẻ, nhi khoa, sự kiện và doanh nghiệp.',
+});
 
 export default function CasesPage() {
   const cases = [
@@ -59,12 +61,12 @@ export default function CasesPage() {
     <div className="min-h-screen bg-gray-50 dark:bg-zinc-950 py-12 lg:py-24 animate-fadeIn">
       <div data-page-shell className="app-page-shell">
         <div className="text-center mb-16">
-          <span className="bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 px-4 py-1.5 rounded-full font-bold text-sm tracking-wider uppercase mb-4 inline-block">Best Practice Cases</span>
+          <span className="bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300 px-4 py-1.5 rounded-full font-bold text-sm tracking-wider uppercase mb-4 inline-block">Ví dụ thực tế</span>
           <h1 className="text-4xl md:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-purple-600 mb-6 tracking-tight">
-            Case Study: Ứng Dụng Đỉnh Cao Khắp Mọi Ngành Nghề
+            Mã QR trong công việc hằng ngày
           </h1>
           <p className="text-lg text-gray-500 dark:text-gray-400 max-w-3xl mx-auto">
-            Không chỉ là những khối ảnh nhỏ, QR là "Cánh Cửa" kết nối thế giới Thực tế (Offline) và Siêu Vận Hành (Online). Đặc biệt trong lĩnh vực Y tế, Nhi Khoa nơi sự chính xác và nhanh chóng là sinh mệnh.
+            Mã QR nối tài liệu giấy, bảng tên hay tờ rơi với nội dung trực tuyến luôn được cập nhật. Dưới đây là một số cách dùng trong y tế, nhi khoa, sự kiện và doanh nghiệp.
           </p>
         </div>
 
@@ -87,9 +89,9 @@ export default function CasesPage() {
         </div>
 
         <div className="mt-16 text-center">
-            <a href="/" className="inline-block px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-xl shadow-lg transition transform hover:scale-105">
-              Bắt Đầu Số Hoá Doanh Nghiệp Ngay Hôm Nay
-            </a>
+            <Link href="/" className="inline-block px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold rounded-xl shadow-lg transition transform hover:scale-105">
+              Tạo mã QR đầu tiên
+            </Link>
         </div>
       </div>
     </div>

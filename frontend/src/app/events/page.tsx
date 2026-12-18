@@ -1,24 +1,38 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { CalendarDays, MapPin, Users, ChevronRight, Plus, Ticket, BarChart3 } from 'lucide-react';
+import Link from 'next/link';
+import { getAccountToken } from '@/utils/session';
+import { eventJson, needsLogin, errorMessage } from './eventApi';
+import { LoginRequired } from './EventScreens';
+import { formatEventTime } from './eventTime';
+
+interface EventSummary {
+  id: number;
+  eventCode: string;
+  title: string;
+  location?: string | null;
+  startDate: string;
+  status: string;
+  totalTickets: number;
+  checkedIn: number;
+}
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<any[]>([]);
+  const [events, setEvents] = useState<EventSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<any>(null);
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const load = async () => {
-      const userStr = localStorage.getItem('qr_user');
-      if (!userStr) { window.location.href = '/'; return; }
-      const userData = JSON.parse(userStr);
-      setUser(userData);
+      if (!getAccountToken()) { setLoginRequired(true); setLoading(false); return; }
       try {
-        const res = await fetch(`/api/events/user/${userData.id}`);
-        const data = await res.json();
-        setEvents(data);
-      } catch (err) { console.error(err); }
-      finally { setLoading(false); }
+        setEvents(await eventJson<EventSummary[]>('/api/events/mine'));
+      } catch (err) {
+        if (needsLogin(err)) setLoginRequired(true);
+        else setError(errorMessage(err));
+      } finally { setLoading(false); }
     };
     load();
   }, []);
@@ -37,6 +51,14 @@ export default function EventsPage() {
     </div>
   );
 
+  if (loginRequired) return <LoginRequired next="/events" />;
+
+  if (error) return (
+    <div data-page-shell className="app-page-shell py-20 text-center text-red-500">
+      {error}
+    </div>
+  );
+
   return (
     <div data-page-shell className="app-page-shell py-10">
       {/* Header */}
@@ -50,14 +72,14 @@ export default function EventsPage() {
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-2">Tạo sự kiện, phát hành vé QR và quản lý check-in.</p>
         </div>
-        <a
+        <Link
           href="/events/create"
           className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-purple-500/20 transition transform hover:scale-105 flex items-center gap-2"
         >
           <Plus className="w-5 h-5" />
           <span className="hidden sm:inline">Tạo Sự Kiện Mới</span>
           <span className="sm:hidden">Tạo Mới</span>
-        </a>
+        </Link>
       </div>
 
       {/* Event Grid */}
@@ -68,9 +90,9 @@ export default function EventsPage() {
           </div>
           <h3 className="text-xl font-bold text-gray-800 dark:text-white mb-2">Chưa có sự kiện nào</h3>
           <p className="text-gray-500 dark:text-gray-400 mb-6">Bắt đầu tạo sự kiện đầu tiên để phát hành vé QR check-in.</p>
-          <a href="/events/create" className="text-purple-600 hover:text-purple-800 font-bold">
+          <Link href="/events/create" className="text-purple-600 hover:text-purple-800 font-bold">
             + Tạo sự kiện ngay →
-          </a>
+          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -103,7 +125,7 @@ export default function EventsPage() {
                 <div className="space-y-2 mb-4">
                   <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
                     <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-                    <span>{new Date(evt.startDate).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span>{formatEventTime(evt.startDate)}</span>
                   </div>
                   {evt.location && (
                     <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">

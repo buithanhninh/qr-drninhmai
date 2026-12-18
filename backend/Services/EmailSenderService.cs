@@ -24,10 +24,10 @@ namespace QR.Backend.Services
             var body = $@"
                 <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;'>
                     <h2 style='color: #4f46e5; text-align: center;'>Xác nhận Email</h2>
-                    <p>Xin chào <strong>{name}</strong>,</p>
+                    <p>Xin chào <strong>{WebUtility.HtmlEncode(name)}</strong>,</p>
                     <p>Cảm ơn bạn đã đăng ký tài khoản. Vui lòng sử dụng mã OTP dưới đây để xác nhận địa chỉ email của bạn:</p>
                     <div style='text-align: center; margin: 30px 0;'>
-                        <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #111827; background: #f3f4f6; padding: 10px 20px; border-radius: 8px;'>{otp}</span>
+                        <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #111827; background: #f3f4f6; padding: 10px 20px; border-radius: 8px;'>{WebUtility.HtmlEncode(otp)}</span>
                     </div>
                     <p>Mã này có hiệu lực trong 15 phút.</p>
                     <hr style='border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;' />
@@ -43,10 +43,10 @@ namespace QR.Backend.Services
             var body = $@"
                 <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;'>
                     <h2 style='color: #4f46e5; text-align: center;'>Đặt lại mật khẩu</h2>
-                    <p>Xin chào <strong>{name}</strong>,</p>
+                    <p>Xin chào <strong>{WebUtility.HtmlEncode(name)}</strong>,</p>
                     <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. Vui lòng sử dụng mã OTP dưới đây để tiếp tục:</p>
                     <div style='text-align: center; margin: 30px 0;'>
-                        <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #111827; background: #f3f4f6; padding: 10px 20px; border-radius: 8px;'>{otp}</span>
+                        <span style='font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #111827; background: #f3f4f6; padding: 10px 20px; border-radius: 8px;'>{WebUtility.HtmlEncode(otp)}</span>
                     </div>
                     <p>Mã này có hiệu lực trong 15 phút.</p>
                     <hr style='border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;' />
@@ -55,6 +55,9 @@ namespace QR.Backend.Services
 
             await SendEmailAsync(toEmail, subject, body);
         }
+
+        private static string CleanHeaderValue(string value) =>
+            new string(value.Where(c => c != '\r' && c != '\n' && c != '"' && c != '\0').ToArray()).Trim();
 
         private async Task SendEmailAsync(string to, string subject, string htmlBody)
         {
@@ -72,12 +75,13 @@ namespace QR.Backend.Services
             var mailMessage = new MailMessage
             {
                 From = new MailAddress(_smtpUser, "QR.DrNinhMai"),
-                Subject = subject,
+                Subject = CleanHeaderValue(subject),
                 Body = htmlBody,
                 IsBodyHtml = true
             };
 
-            mailMessage.To.Add(to);
+            // MailAddress rejects malformed input; CR/LF/quotes are stripped so nothing can reach the headers.
+            mailMessage.To.Add(new MailAddress(CleanHeaderValue(to)));
 
             await client.SendMailAsync(mailMessage);
         }

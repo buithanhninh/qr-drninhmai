@@ -1,7 +1,11 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using QR.Backend.Data;
 using QR.Backend.Models;
+using QR.Backend.Services;
 
 namespace QR.Backend.Controllers
 {
@@ -19,40 +23,78 @@ namespace QR.Backend.Controllers
         public class VerifyRequest
         {
             public string TicketCode { get; set; } = string.Empty;
-            public string CheckInSecret { get; set; } = string.Empty;
+            /// <summary>Gate staff secret. Optional when the event owner calls with their JWT.</summary>
+            public string? CheckInSecret { get; set; }
+            /// <summary>Event the scanner is opened for. Optional for older scanner pages.</summary>
+            public string? EventCode { get; set; }
             public string? ScannedBy { get; set; }
             public double? Latitude { get; set; }
             public double? Longitude { get; set; }
         }
 
+        public class ScannerAuthRequest
+        {
+            public string EventCode { get; set; } = string.Empty;
+            public string? CheckInSecret { get; set; }
+        }
+
+        /// <summary>Gate staff with the event's secret, or the signed-in owner, may check people in.</summary>
+        private bool CanCheckIn(Event evt, string? secret)
+        {
+            if (EventAccess.SecretEquals(evt.CheckInSecret, secret)) return true;
+            var userId = User.GetManagerId();
+            return userId != null && evt.OrganizerId == userId;
+        }
+
+        // ── POST /api/checkin/auth ── (lets the scanner check the secret before opening the camera)
+        [HttpPost("auth")]
+        [AllowAnonymous]
+        [EnableRateLimiting("checkin-auth")]
+        public async Task<IActionResult> AuthorizeScanner([FromBody] ScannerAuthRequest request)
+        {
+            var evt = await _context.Events
+                .FirstOrDefaultAsync(e => e.EventCode == request.EventCode && e.Status != "Deleted");
+            if (evt == null || !CanCheckIn(evt, request.CheckInSecret))
+                return Unauthorized(new { message = "Mã bảo mật không đúng" });
+
+            var totalTickets = await _context.Tickets.CountAsync(t => t.EventId == evt.Id && t.Status != "Cancelled");
+            var checkedInCount = await _context.Tickets.CountAsync(t => t.EventId == evt.Id && t.Status == "CheckedIn");
+            return Ok(new { evt.EventCode, evt.Title, checkedInCount, totalTickets });
+        }
+
         // ── POST /api/checkin/verify ──
         [HttpPost("verify")]
+        [AllowAnonymous]
+        [EnableRateLimiting("checkin-verify")]
         public async Task<IActionResult> Verify([FromBody] VerifyRequest request)
         {
-            if (string.IsNullOrWhiteSpace(request.TicketCode) || string.IsNullOrWhiteSpace(request.CheckInSecret))
-                return BadRequest(new { status = "error", message = "Thiếu thông tin mã vé hoặc mã bảo mật" });
+            if (string.IsNullOrWhiteSpace(request.TicketCode))
+                return BadRequest(new { status = "error", message = "Thiếu thông tin mã vé" });
+            request.TicketCode = NormalizeTicketCode(request.TicketCode);
+            if (request.TicketCode.Length > 64)
+                return Ok(new { status = "invalid", message = "Mã vé không hợp lệ" });
+            if (request.ScannedBy?.Length > 255) request.ScannedBy = request.ScannedBy[..255];
 
-            // Find the ticket
-            var ticket = await _context.Tickets
-                .Include(t => t.Event)
-                    .ThenInclude(e => e.Sessions)
-                .Include(t => t.CheckIns)
-                .FirstOrDefaultAsync(t => t.TicketCode == request.TicketCode);
+            Ticket? ticket;
+            if (!string.IsNullOrWhiteSpace(request.EventCode))
+            {
+                // Authorise against the scanner's event first, so unauthorised callers learn nothing about tickets.
+                var evt = await _context.Events
+                    .FirstOrDefaultAsync(e => e.EventCode == request.EventCode && e.Status != "Deleted");
+                if (evt == null || !CanCheckIn(evt, request.CheckInSecret))
+                    return Unauthorized(new { status = "unauthorized", message = "Mã bảo mật không đúng hoặc phiên quét đã hết hạn" });
 
-            if (ticket == null)
-                return Ok(new
-                {
-                    status = "invalid",
-                    message = "Vé không tồn tại trong hệ thống"
-                });
-
-            // Verify secret matches the event
-            if (ticket.Event.CheckInSecret != request.CheckInSecret)
-                return Ok(new
-                {
-                    status = "invalid",
-                    message = "Mã bảo mật không khớp với sự kiện này"
-                });
+                ticket = await LoadTicket(request.TicketCode);
+                if (ticket == null || ticket.EventId != evt.Id)
+                    return Ok(new { status = "invalid", message = "Vé không tồn tại hoặc không thuộc sự kiện này" });
+            }
+            else
+            {
+                ticket = await LoadTicket(request.TicketCode);
+                // Same answer for unknown tickets and wrong secrets: no ticket-code oracle.
+                if (ticket == null || ticket.Event.Status == "Deleted" || !CanCheckIn(ticket.Event, request.CheckInSecret))
+                    return Ok(new { status = "invalid", message = "Vé không hợp lệ hoặc mã bảo mật không khớp với sự kiện này" });
+            }
 
             // Check if ticket is cancelled
             if (ticket.Status == "Cancelled")
@@ -103,7 +145,7 @@ namespace QR.Backend.Controllers
                             previousCheckIn = prevCheckIn.Timestamp
                         },
                         session = new { id = activeSessionId, title = activeSessionTitle },
-                        message = $"Đã check-in cho phiên \"{activeSessionTitle}\" lúc {prevCheckIn.Timestamp:HH:mm dd/MM}"
+                        message = $"Đã check-in cho phiên \"{activeSessionTitle}\" lúc {VnTime.Format(prevCheckIn.Timestamp, "HH:mm dd/MM")}"
                     });
                 }
             }
@@ -121,29 +163,77 @@ namespace QR.Backend.Controllers
                             ticketType = ticket.TicketType,
                             previousCheckIn = ticket.CheckedInAt
                         },
-                        message = $"Vé đã được quét trước đó lúc {ticket.CheckedInAt:HH:mm dd/MM}"
+                        message = $"Vé đã được quét trước đó lúc {VnTime.Format(ticket.CheckedInAt, "HH:mm dd/MM", "—")}"
                     });
                 }
             }
 
-            // ✅ Perform check-in
-            ticket.Status = "CheckedIn";
-            ticket.CheckedInAt = DateTime.UtcNow;
+            // ✅ Perform check-in. Two scanners may read the same ticket at once: the database decides
+            // who wins (conditional update without sessions, unique (TicketId, SessionId) with sessions).
+            var checkInTime = DateTime.UtcNow;
+            // Without sessions the status update and the log row must land together.
+            await using var tx = sessions.Count == 0 ? await _context.Database.BeginTransactionAsync() : null;
+            if (sessions.Count == 0)
+            {
+                var claimed = await _context.Tickets
+                    .Where(t => t.Id == ticket.Id && t.Status == "Active")
+                    .ExecuteUpdateAsync(u => u
+                        .SetProperty(t => t.Status, "CheckedIn")
+                        .SetProperty(t => t.CheckedInAt, checkInTime));
+                if (claimed == 0)
+                {
+                    var previous = await _context.Tickets.Where(t => t.Id == ticket.Id).Select(t => t.CheckedInAt).FirstOrDefaultAsync();
+                    return Ok(new
+                    {
+                        status = "already_checked_in",
+                        ticket = new { attendeeName = ticket.AttendeeName, ticketType = ticket.TicketType, previousCheckIn = previous },
+                        message = $"Vé đã được quét trước đó lúc {VnTime.Format(previous, "HH:mm dd/MM", "—")}"
+                    });
+                }
+                ticket.Status = "CheckedIn";
+                ticket.CheckedInAt = checkInTime;
+                // Already written by the conditional update above.
+                _context.Entry(ticket).State = EntityState.Unchanged;
+            }
+            else
+            {
+                ticket.Status = "CheckedIn";
+                ticket.CheckedInAt = checkInTime;
+            }
 
             var checkInLog = new EventCheckIn
             {
                 EventId = ticket.EventId,
                 TicketId = ticket.Id,
                 SessionId = activeSessionId,
-                Timestamp = DateTime.UtcNow,
+                Timestamp = checkInTime,
                 ScannedBy = request.ScannedBy,
-                DeviceInfo = Request.Headers["User-Agent"].ToString(),
+                DeviceInfo = Clip(Request.Headers["User-Agent"].ToString(), 500),
                 Latitude = request.Latitude,
                 Longitude = request.Longitude
             };
             _context.EventCheckIns.Add(checkInLog);
 
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+                if (tx != null) await tx.CommitAsync();
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                // Another scanner checked this ticket in for the same session a moment ago.
+                var previous = await _context.EventCheckIns.AsNoTracking()
+                    .Where(c => c.TicketId == ticket.Id && c.SessionId == activeSessionId)
+                    .Select(c => (DateTime?)c.Timestamp)
+                    .FirstOrDefaultAsync();
+                return Ok(new
+                {
+                    status = "already_checked_in",
+                    ticket = new { attendeeName = ticket.AttendeeName, ticketType = ticket.TicketType, previousCheckIn = previous },
+                    session = new { id = activeSessionId, title = activeSessionTitle },
+                    message = $"Đã check-in cho phiên \"{activeSessionTitle}\" lúc {VnTime.Format(previous, "HH:mm dd/MM", "—")}"
+                });
+            }
 
             // Get updated stats
             var activeTickets = await _context.Tickets
@@ -175,10 +265,36 @@ namespace QR.Backend.Controllers
             });
         }
 
-        // ── GET /api/checkin/event/{eventId} ──
-        [HttpGet("event/{eventId}")]
+        /// <summary>Accepts a raw code, a pasted /checkin/{code} link, or lower-case manual input.</summary>
+        private static string NormalizeTicketCode(string value)
+        {
+            var code = value.Trim();
+            var marker = code.LastIndexOf("/checkin/", StringComparison.OrdinalIgnoreCase);
+            if (marker >= 0) code = code[(marker + "/checkin/".Length)..];
+            code = code.Split('?', '#')[0].Trim('/', ' ');
+            return code.ToUpperInvariant();
+        }
+
+        private static string? Clip(string? value, int max) =>
+            value == null ? null : value.Length > max ? value[..max] : value;
+
+        private Task<Ticket?> LoadTicket(string ticketCode) =>
+            _context.Tickets
+                .Include(t => t.Event)
+                    .ThenInclude(e => e.Sessions)
+                .Include(t => t.CheckIns)
+                .FirstOrDefaultAsync(t => t.TicketCode == ticketCode);
+
+        // ── GET /api/checkin/event/{eventId} ── (Owner only)
+        [HttpGet("event/{eventId:int}")]
+        [Authorize(Policy = EventAccess.ManagerPolicy)]
         public async Task<IActionResult> GetCheckInHistory(int eventId)
         {
+            var userId = User.GetManagerId();
+            if (userId == null) return Unauthorized();
+            if (!await _context.Events.AnyAsync(e => e.Id == eventId && e.OrganizerId == userId && e.Status != "Deleted"))
+                return NotFound(new { message = "Không tìm thấy sự kiện" });
+
             var checkIns = await _context.EventCheckIns
                 .Where(c => c.EventId == eventId)
                 .OrderByDescending(c => c.Timestamp)

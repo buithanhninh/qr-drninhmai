@@ -1,0 +1,25 @@
+/* Below lg the bar is fixed to the bottom: reserve its height so nothing (footer included) hides behind it. */
+@media (max-width: 1023px) {
+  :global(body:has([data-mobile-action-bar])) {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  /* The install banner moves above the bar instead of covering it. */
+  :global(body:has([data-mobile-action-bar]) [data-install-prompt]) {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
+.bar {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  animation: barIn 220ms cubic-bezier(.16, 1, .3, 1);
+}
+
+@keyframes barIn {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar { animation: none; }
+}

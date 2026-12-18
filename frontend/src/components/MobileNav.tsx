@@ -1,8 +1,11 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Home, FolderOpen, CalendarDays, User, Heart, X, Menu, IdCard } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { AuthButton } from './AuthButton';
+import { ThemeToggle } from '@/app/_components/ThemeToggle';
 
 const NAV_ITEMS = [
   { href: '/', icon: Home, label: 'Trang Chủ', desc: 'Tạo mã QR ngay' },
@@ -12,8 +15,16 @@ const NAV_ITEMS = [
   { href: '/gioi-thieu', icon: User, label: 'Tác Giả', desc: 'BS. Ninh Thị Phương Mai' },
 ];
 
+const subscribeNoop = () => () => {};
+const getTrue = () => true;
+const getFalse = () => false;
+
 export function MobileNav() {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  // The nav bar has backdrop-filter, which turns it into the containing block of
+  // position:fixed children: the drawer must be portalled to <body> to cover the screen.
+  const mounted = useSyncExternalStore(subscribeNoop, getTrue, getFalse);
 
   useEffect(() => {
     if (!open) return;
@@ -42,6 +53,7 @@ export function MobileNav() {
         <Menu className="w-5 h-5 text-[var(--foreground)]" />
       </button>
 
+      {mounted && createPortal(
       <AnimatePresence>
         {open && (
           <>
@@ -65,7 +77,7 @@ export function MobileNav() {
               role="dialog"
               aria-modal="true"
               aria-label="Menu điều hướng"
-              className="fixed right-0 top-0 h-full w-[min(88vw,340px)] z-[101] bg-[var(--surface-raised)] dark:bg-[var(--surface)] shadow-2xl"
+              className="fixed right-0 top-0 h-[100dvh] w-[min(88vw,340px)] z-[101] flex flex-col bg-[var(--surface-raised)] dark:bg-[var(--surface)] shadow-2xl"
               onClick={e => e.stopPropagation()}
             >
               {/* Header */}
@@ -81,18 +93,19 @@ export function MobileNav() {
               </div>
 
               {/* Nav Items */}
-              <div className="py-2 px-3 space-y-0.5">
+              <div className="flex-1 overflow-y-auto py-2 px-3 space-y-0.5">
                 {NAV_ITEMS.map((item, i) => {
                   const Icon = item.icon;
                   return (
                     <motion.a
                       key={item.href}
                       href={item.href}
+                      aria-current={!item.href.includes('?') && (item.href === '/' ? pathname === '/' : pathname.startsWith(item.href)) ? 'page' : undefined}
                       onClick={() => setOpen(false)}
                       initial={{ opacity: 0, x: 20 }}
                       animate={{ opacity: 1, x: 0 }}
                       transition={{ delay: i * 0.05, type: 'spring', damping: 25 }}
-                      className="min-h-14 flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--surface)] transition-colors group"
+                      className="min-h-14 flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--surface)] aria-[current=page]:bg-[var(--accent-light)] transition-colors group"
                     >
                       <div className="w-8 h-8 rounded-lg bg-[var(--surface)] flex items-center justify-center group-hover:bg-[var(--accent-light)] transition-colors">
                         <Icon className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--accent)] transition-colors" />
@@ -128,13 +141,18 @@ export function MobileNav() {
               </div>
 
               {/* Auth at bottom */}
-              <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-[var(--border)]/40 bg-[var(--surface)]">
+              <div className="shrink-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[var(--border)]/40 bg-[var(--surface)]">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <span className="text-[12px] font-medium text-[var(--muted)]">Giao diện</span>
+                  <ThemeToggle />
+                </div>
                 <AuthButton />
               </div>
             </motion.div>
           </>
         )}
       </AnimatePresence>
+      , document.body)}
     </div>
   );
 }

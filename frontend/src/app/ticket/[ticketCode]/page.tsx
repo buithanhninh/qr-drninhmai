@@ -1,15 +1,36 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import QRCodeStyling from 'qr-code-styling';
-import { useRef } from 'react';
-import { CalendarDays, MapPin, Ticket, Download } from 'lucide-react';
+import { CalendarDays, MapPin, Ticket } from 'lucide-react';
+import { formatEventTime } from '@/app/events/eventTime';
+
+interface PublicTicket {
+  message?: string;
+  ticketCode: string;
+  attendeeName?: string | null;
+  attendeeEmail?: string | null;
+  ticketType: string;
+  status: string;
+  qrPayload: string;
+  issuedAt: string;
+  checkedInAt?: string | null;
+  event: {
+    title: string;
+    description?: string | null;
+    location?: string | null;
+    coverImageUrl?: string | null;
+    startDate: string;
+    endDate: string;
+    eventCode: string;
+  };
+}
 
 export default function TicketPage() {
   const params = useParams();
   const ticketCode = params.ticketCode as string;
 
-  const [ticket, setTicket] = useState<any>(null);
+  const [ticket, setTicket] = useState<PublicTicket | null>(null);
   const [loading, setLoading] = useState(true);
   const qrRef = useRef<HTMLDivElement>(null);
   const qrCode = useRef<QRCodeStyling | null>(null);
@@ -107,11 +128,11 @@ export default function TicketPage() {
             <div className="space-y-2 mb-6">
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
                 <CalendarDays className="w-4 h-4 text-purple-500" />
-                <span>{new Date(evt.startDate).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                <span>{formatEventTime(evt.startDate, { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
               </div>
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
                 <CalendarDays className="w-4 h-4 text-purple-500" />
-                <span>{new Date(evt.startDate).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} - {new Date(evt.endDate).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                <span>{formatEventTime(evt.startDate, { hour: '2-digit', minute: '2-digit' })} - {formatEventTime(evt.endDate, { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
               {evt.location && (
                 <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
@@ -139,7 +160,7 @@ export default function TicketPage() {
             {isCheckedIn && (
               <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl p-3 text-center mb-4">
                 <p className="text-green-700 dark:text-green-400 font-bold text-sm">
-                  ✅ Đã Check-in lúc {new Date(ticket.checkedInAt).toLocaleString('vi-VN')}
+                  ✅ Đã Check-in lúc {formatEventTime(ticket.checkedInAt)}
                 </p>
               </div>
             )}

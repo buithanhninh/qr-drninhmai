@@ -1,5 +1,5 @@
 'use client';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 /**
@@ -15,11 +15,12 @@ import { useEffect } from 'react';
 export default function CheckInRedirectPage() {
   const params = useParams();
   const ticketCode = params.ticketCode as string;
+  const router = useRouter();
 
   useEffect(() => {
     // Redirect to the digital ticket card
-    window.location.href = `/ticket/${ticketCode}`;
-  }, [ticketCode]);
+    router.replace(`/ticket/${encodeURIComponent(ticketCode)}`);
+  }, [router, ticketCode]);
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-black">

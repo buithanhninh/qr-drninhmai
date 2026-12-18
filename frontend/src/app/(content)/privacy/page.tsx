@@ -1,9 +1,10 @@
 import React from 'react';
+import { pageMetadata } from '../../_components/site';
 
-export const metadata = {
-  title: 'Chính Sách Bảo Mật | QR.DrNinhMai',
-  description: 'Chính sách bảo mật và quyền riêng tư của nền tảng QR.DrNinhMai khi thao tác lưu trữ tệp tin trên Google Drive.',
-};
+export const metadata = pageMetadata({
+  title: 'Chính sách bảo mật',
+  description: 'Cách QR.DrNinhMai thu thập, sử dụng và bảo vệ dữ liệu, kể cả khi bạn lưu tệp lên Google Drive của mình.',
+});
 
 export default function PrivacyPage() {
   return (
@@ -32,7 +33,7 @@ export default function PrivacyPage() {
             </ul>
 
             <h2>3. Sử dụng thông tin</h2>
-            <p>Email của bạn chỉ lưu trữ trong Database nhằm giúp bạn truy cập lại "Dự án của Tôi" để phục hồi mã QR, hoàn toàn không được bán cho bên thứ ba, hay gửi thư quảng cáo (Spam).</p>
+            <p>Email của bạn chỉ lưu trữ trong Database nhằm giúp bạn truy cập lại “Dự án của tôi” để phục hồi mã QR, hoàn toàn không được bán cho bên thứ ba, hay gửi thư quảng cáo (Spam).</p>
 
             <h2>4. Tiêu chuẩn Y khoa (HIPAA Compliance Reference)</h2>
             <p>Nếu bạn là một cán bộ Y tế dùng công cụ để tạo mã QR chứa thông tin Bệnh án, Đơn Thuốc, hệ thống sẽ không có quyền nắm giữ file cứng. Bạn có toàn quyền thu hồi truy cập, thay đổi hạn quét mật mã hoặc huỷ Tệp mà không có sự liên quan nào đến máy chủ của DrNinhMai.</p>

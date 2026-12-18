@@ -1,9 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { AuthPageShell } from '../../components/AuthPageShell';
+import { KeyRound } from 'lucide-react';
+import { AuthAlert, AuthCard, AuthField, AuthHeader, AuthPageShell, AuthSubmit, authLinkClass } from '../../components/AuthPageShell';
 
 export default function ForgotPasswordPage() {
     const [email, setEmail] = useState('');
@@ -24,17 +24,19 @@ export default function ForgotPasswordPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email })
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => null);
 
             if (res.ok) {
-                setSuccess(data.message || 'Mã khôi phục đã được gửi.');
+                setSuccess(data?.message || 'Mã khôi phục đã được gửi.');
                 setTimeout(() => {
-                    router.push(`/reset-password?email=${encodeURIComponent(email)}`);
+                    router.push(`/reset-password?email=${encodeURIComponent(email.trim())}`);
                 }, 2000);
+            } else if (res.status === 429) {
+                setError('Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau ít phút.');
             } else {
-                setError(data.message || 'Không thể gửi mã.');
+                setError(data?.message || 'Không thể gửi mã.');
             }
-        } catch (err) {
+        } catch {
             setError('Lỗi kết nối đến máy chủ.');
         }
         setIsLoading(false);
@@ -42,76 +44,41 @@ export default function ForgotPasswordPage() {
 
     return (
         <AuthPageShell>
-            <motion.div 
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.4 }}
-                className="w-full max-w-xl bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-6 sm:p-8 xl:p-10 z-10 shadow-2xl"
-            >
-                <div className="text-center mb-8">
-                    <div className="mx-auto w-16 h-16 bg-pink-500/10 text-pink-500 rounded-full flex items-center justify-center mb-4">
-                        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                        </svg>
-                    </div>
-                    <h1 className="text-2xl font-bold text-white mb-2 tracking-tight">Khôi phục mật khẩu</h1>
-                    <p className="text-zinc-400 text-sm">Nhập email của bạn để nhận mã khôi phục</p>
-                </div>
+            <AuthCard>
+                <AuthHeader
+                    icon={<KeyRound className="h-8 w-8" aria-hidden="true" />}
+                    title="Khôi phục mật khẩu"
+                    subtitle="Nhập email của bạn để nhận mã khôi phục"
+                />
 
-                {error && (
-                    <motion.div 
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        className="bg-red-500/10 border border-red-500/20 text-red-400 p-3 rounded-xl text-sm mb-6 text-center"
-                    >
-                        {error}
-                    </motion.div>
-                )}
-
-                {success && (
-                    <motion.div 
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        className="bg-green-500/10 border border-green-500/20 text-green-400 p-3 rounded-xl text-sm mb-6 text-center"
-                    >
-                        {success} <br/> Đang chuyển hướng...
-                    </motion.div>
-                )}
+                {error && <AuthAlert tone="error">{error}</AuthAlert>}
+                {success && <AuthAlert tone="success">{success}<br />Đang chuyển hướng...</AuthAlert>}
 
                 <form onSubmit={handleForgot} className="space-y-4">
-                    <div>
-                        <label className="block text-sm font-medium text-zinc-300 mb-1.5 ml-1">Email</label>
-                        <input
-                            type="email"
-                            required
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            className="w-full bg-zinc-950/50 border border-zinc-800 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-pink-500/50 focus:border-pink-500 transition-all"
-                            placeholder="name@example.com"
-                        />
-                    </div>
-
-                    <button
-                        type="submit"
-                        disabled={isLoading || !!success}
-                        className="w-full bg-gradient-to-r from-pink-600 to-orange-600 hover:from-pink-500 hover:to-orange-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-pink-500/25 mt-4 disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center"
-                    >
-                        {isLoading ? (
-                            <svg className="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                            </svg>
-                        ) : "Gửi Mã Khôi Phục"}
-                    </button>
+                    <AuthField
+                        id="forgot-email"
+                        label="Email"
+                        type="email"
+                        name="email"
+                        autoComplete="email"
+                        inputMode="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="name@example.com"
+                    />
+                    <AuthSubmit loading={isLoading} disabled={!!success}>Gửi mã khôi phục</AuthSubmit>
                 </form>
 
-                <p className="mt-8 text-center text-sm text-zinc-400">
-                    Nhớ mật khẩu?{' '}
-                    <Link href="/login" className="text-pink-400 hover:text-pink-300 font-medium transition-colors">
-                        Quay lại Đăng nhập
-                    </Link>
+                <p className="mt-6 text-center text-sm text-[var(--muted)]">
+                    Đã có mã?{' '}
+                    <Link href={`/reset-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`} className={authLinkClass}>Nhập mã</Link>
                 </p>
-            </motion.div>
+                <p className="mt-2 text-center text-sm text-[var(--muted)]">
+                    Nhớ mật khẩu?{' '}
+                    <Link href="/login" className={authLinkClass}>Quay lại đăng nhập</Link>
+                </p>
+            </AuthCard>
         </AuthPageShell>
     );
 }

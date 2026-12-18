@@ -1,12 +1,16 @@
 'use client';
-import { useState, useSyncExternalStore } from 'react';
-import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import type { CredentialResponse } from '@react-oauth/google';
 import { completeLogin, type SessionUser } from '@/utils/session';
+import { GOOGLE_CLIENT_ID, getGoogleAccounts, loadGoogleIdentity, useGoogleIdentity } from '@/utils/gsi';
+
+const BUTTON_WIDTH = 320;
 
 /**
  * One-click "Sign in with Google": Google's own button returns a signed ID token
  * (name + email only), so there is no consent screen and no extra permissions.
  * With `oneTap`, returning visitors also get Google's account chooser automatically.
+ * Google's script is downloaded only when this component is on the page.
  */
 export function GoogleSignIn({
   onDone,
@@ -20,8 +24,17 @@ export function GoogleSignIn({
 }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const ready = useGoogleIdentity();
+  const buttonRef = useRef<HTMLDivElement>(null);
 
-  const handleCredential = async (response: CredentialResponse) => {
+  // Google refuses sign-in inside other apps' web views (Zalo, Facebook, ...: "disallowed_useragent"),
+  // and the popup never opens there, so point those visitors to a real browser instead.
+  // The snapshot must be stable between calls, so read the User-Agent string and parse it after.
+  const userAgent = useSyncExternalStore(subscribeNoop, () => navigator.userAgent, () => null);
+  const inApp = userAgent ? detectInAppBrowser(userAgent) : null;
+
+  const handleCredential = useEffectEvent(async (response: CredentialResponse) => {
     if (!response.credential) {
       setError('Đăng nhập Google thất bại.');
       return;
@@ -46,35 +59,57 @@ export function GoogleSignIn({
       setError('Lỗi kết nối đến máy chủ.');
       setBusy(false);
     }
-  };
+  });
 
-  // Google refuses sign-in inside other apps' web views (Zalo, Facebook, ...: "disallowed_useragent"),
-  // and the popup never opens there, so point those visitors to a real browser instead.
-  // The snapshot must be stable between calls, so read the User-Agent string and parse it after.
-  const userAgent = useSyncExternalStore(subscribeNoop, () => navigator.userAgent, () => null);
-  const inApp = userAgent ? detectInAppBrowser(userAgent) : null;
+  // Report a script that could not be downloaded (blocked by an extension, offline, ...).
+  useEffect(() => {
+    if (inApp) return;
+    let cancelled = false;
+    loadGoogleIdentity().catch(() => { if (!cancelled) setLoadFailed(true); });
+    return () => { cancelled = true; };
+  }, [inApp]);
+
+  const showOneTap = oneTap && !busy;
+  useEffect(() => {
+    const google = getGoogleAccounts();
+    const container = buttonRef.current;
+    if (!ready || !google || !container || inApp) return;
+    // One initialize() for both the button and One Tap. The button uses Google's classic
+    // popup: the FedCM button flow did nothing when no Google account was signed in.
+    google.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: response => { void handleCredential(response); },
+      auto_select: true,
+      cancel_on_tap_outside: true,
+      use_fedcm_for_prompt: true,
+    });
+    google.id.renderButton(container, { type: 'standard', theme: 'outline', size: 'large', text, shape: 'pill', width: BUTTON_WIDTH });
+    if (showOneTap) google.id.prompt();
+    return () => {
+      if (showOneTap) google.id.cancel();
+    };
+  }, [ready, inApp, text, showOneTap]);
+
   if (inApp) return <OpenInBrowser app={inApp} />;
 
   return (
     <div className="w-full">
       <div className={`flex justify-center ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-        <GoogleLogin
-          onSuccess={handleCredential}
-          onError={() => setError('Đăng nhập Google thất bại.')}
-          text={text}
-          shape="pill"
-          size="large"
-          width={320}
-          // One initialize() for both the button and One Tap. The button uses Google's classic
-          // popup: the FedCM button flow did nothing when no Google account was signed in.
-          useOneTap={oneTap && !busy}
-          auto_select
-          cancel_on_tap_outside
-          use_fedcm_for_prompt
-        />
+        {!ready && !loadFailed && (
+          <span className="flex h-10 w-[240px] items-center justify-center rounded-full border border-[var(--border)] text-xs text-[var(--muted)]" aria-hidden="true">
+            Đang tải Google...
+          </span>
+        )}
+        {/* Google renders its own button into this element, so React never adds children to it. */}
+        <div ref={buttonRef} className={ready ? 'flex h-10 justify-center' : 'hidden'} />
       </div>
-      {busy && <p className="mt-2 text-center text-xs text-zinc-400">Đang đăng nhập...</p>}
-      {error && <p className="mt-2 text-center text-xs text-red-400">{error}</p>}
+      {loadFailed && (
+        <p className="mt-2 text-center text-xs text-[var(--muted)]">
+          Không tải được nút Google (có thể do trình chặn quảng cáo hoặc mạng). Bạn vẫn có thể dùng email.
+        </p>
+      )}
+      {busy && <p className="mt-2 text-center text-xs text-[var(--muted)]">Đang đăng nhập...</p>}
+      {error && <p role="alert" className="mt-2 text-center text-xs text-red-500">{error}</p>}
     </div>
   );
 }

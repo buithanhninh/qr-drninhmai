@@ -2,6 +2,104 @@
 
 Các thay đổi đáng chú ý được ghi lại trong file này.
 
+## [1.9.0] - 2026-12-18
+
+### Added
+
+- **Trang tạo mã**:
+  - bộ chọn loại mã chia nhóm, có tìm kiếm và dùng được bằng bàn phím;
+  - cảnh báo màu khó quét, tự nâng mức sửa lỗi khi có logo;
+  - thanh tải xuống cố định trên điện thoại;
+  - xuất SVG vector thật, kể cả khung và chữ;
+  - xem thử danh thiếp trực tiếp, cảnh báo khi mã tĩnh quá dài.
+- **Sự kiện**:
+  - nút đổi mã check-in;
+  - gửi vé qua Gmail chạy nền, có thanh tiến độ, chỉ gửi vé chưa gửi;
+  - cột "Đã gửi email" trong bảng vé và file Excel.
+- **Trang quét vé**: thử lại camera, đổi camera, nhập mã tay, nút "Quét tiếp".
+- **Tài khoản**:
+  - lưu tên hiển thị;
+  - "Đăng xuất khỏi mọi thiết bị";
+  - phiên tự gia hạn;
+  - thông báo khi phiên khách hết hạn.
+- **Giao diện**:
+  - nút chọn Sáng/Tối/Hệ thống, có cả trên điện thoại;
+  - thông báo dạng toast và hộp xác nhận mới;
+  - trang lỗi thân thiện.
+- **SEO**: sitemap, robots, ảnh chia sẻ (OG), icon PWA chuẩn PNG.
+- **Vận hành**: `/healthz` và healthcheck cho các container.
+
+### Changed
+
+- **Giờ sự kiện**:
+  - lưu theo UTC và hiển thị theo giờ Việt Nam ở mọi nơi;
+  - dữ liệu cũ được chuyển đổi tự động một lần.
+- Mã OTP nhập sai 5 lần bị khoá 15 phút thay vì bị huỷ.
+- Email đăng nhập không phân biệt chữ hoa, chữ thường.
+- **Tải trang**:
+  - nút Google chỉ tải ở trang cần dùng;
+  - hiệu ứng mở đầu tối đa 1 giây và không chặn thao tác.
+- Danh sách dự án tải nhẹ hơn: ảnh lớn chỉ được tải khi mở chi tiết.
+- **Nội dung**: viết lại trang hướng dẫn theo giao diện mới, sửa các câu trả lời FAQ đã lỗi thời.
+
+### Fixed
+
+- Check-in bị lệch 7 giờ khi xác định phiên đang diễn ra.
+- **Check-in và đăng ký đồng thời**:
+  - hai máy quét cùng một vé không còn tạo hai lượt;
+  - không còn vượt quá số chỗ.
+- Tiêu đề trang không còn bị lặp tên trang web.
+
+### Security
+
+- **Token đăng nhập**:
+  - thu hồi được (đổi mật khẩu hoặc đăng xuất mọi nơi đều có hiệu lực ngay);
+  - tài khoản đã gộp hoặc bị khoá không dùng được token cũ.
+- Header bảo mật (CSP, HSTS, X-Frame-Options, Permissions-Policy).
+- Địa chỉ IP trong thống kê lượt quét được rút gọn, bản ghi cũ hơn 30 ngày cũng vậy.
+- Gỡ bỏ thư viện Google Drive không còn dùng.
+
+## [1.8.0] - 2026-12-18
+
+### Added
+
+- **Danh thiếp số chuyên nghiệp** (loại vCard), mọi mục đều tuỳ chọn:
+  - danh xưng, chức danh, phòng ban, công ty, lời giới thiệu, ngày sinh, email phụ;
+  - ảnh đại diện, ảnh bìa và màu chủ đạo (ảnh tự nén ngay trên máy);
+  - mạng xã hội: Zalo, Facebook, Messenger, TikTok, YouTube, Instagram, LinkedIn, Telegram, WhatsApp, WeChat, X, Shopee;
+  - tối đa 8 sản phẩm/dịch vụ có ảnh, giá, mô tả, link mua.
+- Trang danh thiếp mới khi quét:
+  - các nút Gọi, Zalo, Nhắn tin, Email, Chỉ đường;
+  - nút "Lưu vào danh bạ" cho tệp .vcf đầy đủ (ảnh, các số điện thoại, email, ngày sinh, mạng xã hội, giới thiệu), tự mở hộp thoại lưu trên iPhone/Android;
+  - hướng dẫn mở bằng trình duyệt khi quét trong Zalo/Facebook.
+- Trang đích cho mã động không phải link (`/m/…`): Văn bản, Điện thoại, SMS, Email, WhatsApp, Wi-Fi (có nút chép mật khẩu).
+- Trang 404 tiếng Việt.
+- Ô OTP dán được mã, có nút "Gửi lại mã" (đếm ngược 60 giây).
+- Sao lưu cơ sở dữ liệu QR hằng đêm (bản mã hoá trên Google Drive giữ 30 ngày, bản trên máy chủ giữ 7 ngày).
+
+### Changed
+
+- Xem trước mã QR trực tiếp khi đang nhập; tải ảnh đúng kích thước đã chọn (mặc định 1000 px), luôn có lề trắng chuẩn.
+- Tự thêm `https://` cho link và báo lỗi ngay dưới ô nhập.
+- Tạo mã mới không còn ghi đè dự án vừa lưu; chỉ sửa khi mở từ "Dự án của tôi".
+- Ẩn các loại mã chưa có form nhập (Audio, PPTX, PNG, File); Việt hoá tên các loại mã.
+- Logo tải lên được thu nhỏ và nén.
+
+### Fixed
+
+- Menu trên điện thoại bị vỡ.
+- Mã động loại Văn bản, Wi-Fi, Điện thoại… khi quét chỉ hiện chuỗi JSON.
+- Mã Wi-Fi có ký tự `; , : " \` trong tên hoặc mật khẩu bị cắt sai.
+- Lưu mã động thất bại vẫn cho tải mã hỏng.
+
+### Security
+
+- API Sự kiện, Vé, Check-in, Xuất Excel, Gửi email chỉ cho chủ sự kiện đã đăng nhập; mã bảo mật check-in không còn trả về công khai.
+- Trang vé công khai che bớt email; mã vé mới khó đoán hơn.
+- Giới hạn số lần thử đăng nhập, OTP, đăng ký, quên mật khẩu; OTP xác thực email hết hạn sau 15 phút và bị huỷ sau 5 lần nhập sai.
+- Chống chèn header/HTML trong email gửi vé.
+- Gỡ endpoint tải tệp lên Drive công khai không còn dùng.
+
 ## [1.7.1] - 2026-12-17
 
 ### Fixed

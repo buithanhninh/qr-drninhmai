@@ -1,11 +1,12 @@
 import React from 'react';
 import Link from 'next/link';
 import { articles } from '../../../data/articles';
+import { pageMetadata } from '../../_components/site';
 
-export const metadata = {
-  title: 'Blog & Thủ Thuật Y Khoa Công Nghệ | QR.DrNinhMai',
-  description: 'Tổng hợp mẹo hay, thủ thuật ứng dụng công nghệ và các góc nhìn thiết kế kỹ thuật số giúp tối ưu hoá việc vận hành cơ sở Y khoa.',
-};
+export const metadata = pageMetadata({
+  title: 'Bài viết',
+  description: 'Mẹo dùng mã QR và các ví dụ ứng dụng công nghệ trong y khoa và vận hành phòng khám.',
+});
 
 export default function ArticlesPage() {
   return (

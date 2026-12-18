@@ -1,9 +1,10 @@
 import React from 'react';
+import { pageMetadata } from '../../_components/site';
 
-export const metadata = {
-  title: 'Liên Hệ & Phản Hồi | QR.DrNinhMai',
-  description: 'Kênh thông tin phản hồi, tư vấn cấu hình và hỗ trợ dự án phần mềm y tế từ đội ngũ kỹ thuật của Dr.Ninh Mai.',
-};
+export const metadata = pageMetadata({
+  title: 'Liên hệ và phản hồi',
+  description: 'Gửi phản hồi, báo lỗi hoặc đề nghị hỗ trợ cho đội ngũ QR.DrNinhMai.',
+});
 
 export default function ContactPage() {
   return (

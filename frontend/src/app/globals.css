@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dark mode follows the resolved theme on <html data-theme>, set before paint by the
+   inline script in layout.tsx (user choice in localStorage, or the OS setting). */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
 @theme {
   --font-sans: var(--font-be-vietnam), 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
   --font-mono: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', monospace;
@@ -16,6 +20,10 @@
   --accent: #6366f1;
   --accent-hover: #4f46e5;
   --accent-light: rgba(99, 102, 241, 0.08);
+  /* Solid fills that carry white text (buttons, badges): >= 4.5:1 in both themes. */
+  --accent-solid: #4f46e5;
+  --accent-solid-hover: #4338ca;
+  --input-border: transparent;
   --indigo: #6366f1;
   --purple: #a855f7;
   --green: #10b981;
@@ -43,43 +51,47 @@
   --page-shell-padding: clamp(1rem, 2.5vw, 4rem);
   --reading-width: 760px;
   --radius-card: 24px;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #030712;
-    --foreground: #f9fafb;
-    --muted: #9ca3af;
-    --border: #1f2937;
-    --surface: #111827;
-    --surface-raised: #1f2937;
-    --accent: #818cf8;
-    --accent-hover: #a5b4fc;
-    --accent-light: rgba(129, 140, 248, 0.1);
-    --indigo: #818cf8;
-    --purple: #c084fc;
-    --green: #34d399;
-    --orange: #fbbf24;
-    --red: #f87171;
-    --pink: #f472b6;
-    --cyan: #22d3ee;
+:root[data-theme='dark'] {
+  --background: #030712;
+  --foreground: #f9fafb;
+  --muted: #9ca3af;
+  --border: #1f2937;
+  --surface: #111827;
+  --surface-raised: #1f2937;
+  --accent: #818cf8;
+  --accent-hover: #a5b4fc;
+  --accent-light: rgba(129, 140, 248, 0.1);
+  --accent-solid: #4f46e5;
+  --accent-solid-hover: #4338ca;
+  --input-border: #4b5563;
+  --indigo: #818cf8;
+  --purple: #c084fc;
+  --green: #34d399;
+  --orange: #fbbf24;
+  --red: #f87171;
+  --pink: #f472b6;
+  --cyan: #22d3ee;
 
-    --gradient-hero-1: #818cf8;
-    --gradient-hero-2: #c084fc;
-    --gradient-hero-3: #f472b6;
-    --gradient-hero-4: #22d3ee;
-    --glass-bg: rgba(17, 24, 39, 0.65);
-    --glass-bg-heavy: rgba(17, 24, 39, 0.85);
-    --glass-border: rgba(255, 255, 255, 0.08);
-    --glow-accent: rgba(129, 140, 248, 0.3);
-    --glow-purple: rgba(192, 132, 252, 0.3);
-    --card-bg: rgba(17, 24, 39, 0.7);
-    --card-border: rgba(255, 255, 255, 0.06);
-    --hero-text: #f9fafb;
-    --hero-sub: #d1d5db;
-    --section-bg: #0f1629;
-  }
+  --gradient-hero-1: #818cf8;
+  --gradient-hero-2: #c084fc;
+  --gradient-hero-3: #f472b6;
+  --gradient-hero-4: #22d3ee;
+  --glass-bg: rgba(17, 24, 39, 0.65);
+  --glass-bg-heavy: rgba(17, 24, 39, 0.85);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glow-accent: rgba(129, 140, 248, 0.3);
+  --glow-purple: rgba(192, 132, 252, 0.3);
+  --card-bg: rgba(17, 24, 39, 0.7);
+  --card-border: rgba(255, 255, 255, 0.06);
+  --hero-text: #f9fafb;
+  --hero-sub: #d1d5db;
+  --section-bg: #0f1629;
+  color-scheme: dark;
 }
+
 
 /* ═══════ BASE ═══════ */
 * {
@@ -358,7 +370,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .apple-input {
   background: var(--surface);
-  border: 1px solid transparent;
+  border: 1px solid var(--input-border);
   border-radius: 12px;
   padding: 12px 16px;
   font-size: 15px;
@@ -398,11 +410,11 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .apple-btn-primary {
-  background: var(--accent);
+  background: var(--accent-solid);
   color: #ffffff;
 }
 .apple-btn-primary:hover {
-  background: var(--accent-hover);
+  background: var(--accent-solid-hover);
   transform: scale(1.02);
 }
 .apple-btn-primary:active {
@@ -441,6 +453,11 @@ h1, h2, h3, h4, h5, h6 {
   overflow: hidden;
   transition: transform 0.2s ease, box-shadow 0.3s ease;
   box-shadow: 0 4px 16px var(--glow-accent);
+}
+
+:root[data-theme='dark'] .btn-premium {
+  /* The light-theme hero colours are too pale for white text in dark mode. */
+  background-image: linear-gradient(135deg, #4f46e5, #7c3aed);
 }
 
 .btn-premium:hover {
@@ -492,11 +509,10 @@ h1, h2, h3, h4, h5, h6 {
   pointer-events: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  .hero-mesh::before {
-    opacity: 0.12;
-  }
+:root[data-theme='dark'] .hero-mesh::before {
+  opacity: 0.12;
 }
+
 
 /* Noise overlay for texture */
 .hero-mesh::after {
@@ -557,13 +573,12 @@ h1, h2, h3, h4, h5, h6 {
     0 24px 48px rgba(0, 0, 0, 0.08);
 }
 
-@media (prefers-color-scheme: dark) {
-  .bento-card:hover {
-    box-shadow:
-      0 8px 24px rgba(0, 0, 0, 0.2),
-      0 24px 48px rgba(0, 0, 0, 0.3);
-  }
+:root[data-theme='dark'] .bento-card:hover {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.2),
+    0 24px 48px rgba(0, 0, 0, 0.3);
 }
+
 
 /* ═══════════════════════════════════════════ */
 /*         DOT GRID PATTERN                   */
@@ -597,11 +612,10 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
-@media (prefers-color-scheme: dark) {
-  .pill-toggle-indicator {
-    background: #ffffff;
-  }
+:root[data-theme='dark'] .pill-toggle-indicator {
+  background: #ffffff;
 }
+
 
 /* ═══════════════════════════════════════════ */
 /*         KEYFRAME ANIMATIONS                */
@@ -661,6 +675,11 @@ h1, h2, h3, h4, h5, h6 {
 @keyframes scaleIn {
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 @keyframes slideDown {
@@ -740,6 +759,10 @@ h1, h2, h3, h4, h5, h6 {
 
 .animate-slideDown {
   animation: slideDown 0.5s ease-out forwards;
+}
+
+.animate-slideUp {
+  animation: slideUp 0.4s ease-out;
 }
 
 .animate-float {
@@ -882,3 +905,115 @@ h1, h2, h3, h4, h5, h6 {
     color: var(--foreground);
   }
 }
+
+/* ═══════ CONTRAST: SOLID ACCENT FILLS ═══════ */
+/* Components that paint var(--accent) behind white text get the darker solid accent
+   so the label stays >= 4.5:1 (the dark-theme --accent is a light indigo meant for text). */
+.bg-\[var\(--accent\)\].text-white {
+  background-color: var(--accent-solid);
+}
+
+/* Layered so Tailwind utilities (hidden, lg:inline-flex, ...) can still override them. */
+@layer components {
+  /* ═══════ HEADER NAV ═══════ */
+  .site-nav-link {
+    position: relative;
+    color: var(--muted);
+    transition: color 0.2s ease;
+  }
+  .site-nav-link:hover,
+  .site-nav-link[aria-current='page'] {
+    color: var(--foreground);
+  }
+  .site-nav-link[aria-current='page']::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -6px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+
+  /* ═══════ THEME SWITCH ═══════ */
+  .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .theme-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    color: var(--muted);
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+  .theme-switch button:hover {
+    color: var(--foreground);
+  }
+  .theme-switch button[aria-checked='true'] {
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+}
+
+/* ═══════ REDUCED MOTION ═══════ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  /* Decorative loops stop entirely. */
+  .hero-mesh::before,
+  .gradient-text-animated,
+  .btn-premium,
+  .btn-premium::after,
+  .nav-gradient-line,
+  .animate-float,
+  .animate-floatY,
+  .animate-floatY2,
+  .animate-floatY3,
+  .animate-shimmer,
+  .animate-shimmerGlow,
+  .animate-pulseGlow,
+  .animate-pulseScale,
+  .animate-bounceDown,
+  .animate-spinSlow,
+  .animate-heartbeat,
+  .animate-bounce,
+  .animate-ping {
+    animation: none !important;
+  }
+
+  /* Entrance effects jump straight to their final state. */
+  .animate-fadeInUp,
+  .animate-fadeIn,
+  .animate-scaleIn,
+  .animate-slideDown,
+  .animate-slideUp,
+  .animate-blurReveal {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+  }
+
+  .bento-card:hover,
+  .glass-card-premium:hover,
+  .hover-lift:hover,
+  .btn-premium:hover,
+  .apple-btn-primary:hover {
+    transform: none;
+  }
+}
+
+/* Digital business card (/vcard/...): a standalone page without the site chrome. */
+body:has([data-card-page]) [data-intro-shell] { display: none !important; }
+body:has([data-card-page]) main { padding-top: 0 !important; }

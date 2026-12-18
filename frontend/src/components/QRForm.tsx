@@ -1,50 +1,231 @@
+import { useId, useState, type ReactNode } from 'react';
 import { parseAppleId, parseAndroidPackage } from '@/utils/appLink';
 import { DRIVE_SCOPE, getGoogleAccessToken, useGoogleAccess } from '@/utils/googleAccess';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { Eye, EyeOff } from 'lucide-react';
+import { VCardForm } from './vcard/VCardForm';
+import { toast } from './Toast';
+import { normalizeHttpUrl, URL_TYPES, type QRErrors } from '@/utils/qrPayload';
 
 interface QRFormProps {
   type: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- form content is free-form JSON
   data: any;
   onChange: (key: string, value: string) => void;
+  /** Field -> Vietnamese error message, shown under the field. */
+  errors?: QRErrors;
+  /** Static or dynamic code (some forms adapt their hints). */
+  isDynamic?: boolean;
+  /** Lets a form suggest switching to a dynamic code (e.g. a vCard too big for a static code). */
+  onRequestDynamic?: () => void;
 }
 
-const inputClass = "apple-input";
-const labelClass = "block text-[13px] font-medium text-[var(--muted)] mb-1.5";
+const inputClass = 'apple-input';
+const labelClass = 'block text-[13px] font-medium text-[var(--muted)] mb-1.5';
 
-export function QRForm({ type, data, onChange }: QRFormProps) {
+/** Props a control needs to be bound to its label, hint and error. */
+interface ControlProps {
+  id: string;
+  'aria-describedby'?: string;
+  'aria-invalid'?: boolean;
+}
+
+/** Label + control + hint + error, all bound with ids (screen readers read the label, hint and error). */
+function Field({ label, optional, error, hint, children }: {
+  label: ReactNode;
+  optional?: boolean;
+  error?: string;
+  hint?: ReactNode;
+  children: (props: ControlProps) => ReactNode;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [hint ? hintId : '', error ? errorId : ''].filter(Boolean).join(' ') || undefined;
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>
+        {label}
+        {optional && <span className="font-normal"> (tuỳ chọn)</span>}
+      </label>
+      {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
+      {hint && !error && <div id={hintId} className="mt-1.5 text-[12px]">{hint}</div>}
+      {error && <p id={errorId} className="mt-1.5 text-[12px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+/** "✓ Sẽ mở: https://…" under a link field, once what was typed is a valid web address. */
+function opensHint(value: unknown): ReactNode {
+  const url = normalizeHttpUrl(value);
+  if (!url) return null;
+  return (
+    <p className="flex min-w-0 gap-1 text-emerald-700 dark:text-emerald-400">
+      <span aria-hidden="true">✓</span>
+      <span className="min-w-0 break-all">Sẽ mở: <span className="font-medium">{url}</span></span>
+    </p>
+  );
+}
+
+const urlInputProps = {
+  type: 'text',
+  inputMode: 'url' as const,
+  autoComplete: 'url',
+  autoCapitalize: 'off',
+  autoCorrect: 'off',
+  spellCheck: false,
+};
+
+const URL_LABELS: Record<string, string> = {
+  YOUTUBE: 'Đường dẫn YouTube',
+  INSTAGRAM: 'Đường dẫn Instagram',
+  FACEBOOK: 'Đường dẫn Facebook',
+  TIKTOK: 'Đường dẫn TikTok',
+  PAYPAL: 'Đường dẫn PayPal',
+  MAPS: 'Đường dẫn Google Maps',
+  TELEGRAM: 'Link Telegram',
+  LINKEDIN: 'Đường dẫn LinkedIn',
+  SPOTIFY: 'Đường dẫn Spotify',
+  GOOGLEDOC: 'Link Google Docs',
+  SHEETS: 'Link bảng tính',
+  FORMS: 'Link biểu mẫu',
+  MENU: 'Link thực đơn',
+  REVIEW: 'Link trang đánh giá',
+  BOOKING: 'Link đặt lịch',
+};
+
+const CATEGORIES: [string, string][] = [
+  ['automotive', 'Ô tô & xe máy'],
+  ['books', 'Sách & văn học'],
+  ['business', 'Kinh doanh & tài chính'],
+  ['careers', 'Việc làm'],
+  ['education', 'Giáo dục'],
+  ['events', 'Sự kiện & điểm đến'],
+  ['family', 'Gia đình'],
+  ['fine-art', 'Nghệ thuật'],
+  ['food', 'Ẩm thực'],
+  ['health', 'Sống khoẻ'],
+  ['hobbies', 'Sở thích'],
+  ['home', 'Nhà cửa & vườn'],
+  ['medical', 'Y tế'],
+  ['movies', 'Phim ảnh'],
+  ['music', 'Âm nhạc'],
+  ['news', 'Tin tức & thời sự'],
+  ['finance', 'Tài chính cá nhân'],
+  ['pets', 'Thú cưng'],
+  ['pop-culture', 'Văn hoá đại chúng'],
+  ['real-estate', 'Bất động sản'],
+  ['religion', 'Tôn giáo & tâm linh'],
+  ['science', 'Khoa học'],
+  ['shopping', 'Mua sắm'],
+  ['sports', 'Thể thao'],
+  ['fashion', 'Thời trang'],
+  ['technology', 'Công nghệ'],
+  ['television', 'Truyền hình'],
+  ['travel', 'Du lịch'],
+  ['gaming', 'Trò chơi'],
+];
+
+/** Uploads a file to the visitor's Google Drive and returns a public view link. */
+async function uploadToDrive(file: File, token: string, onAuthError: () => void): Promise<string | null> {
+  const auth = { Authorization: `Bearer ${token}` };
+  const metaRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: file.name, mimeType: file.type }),
+  });
+  if (!metaRes.ok) {
+    if (metaRes.status === 401 || metaRes.status === 403) onAuthError();
+    throw new Error('drive-meta');
+  }
+  const { id: fileId } = await metaRes.json();
+  const upload = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+    method: 'PATCH',
+    headers: { ...auth, 'Content-Type': file.type },
+    body: file,
+  });
+  if (!upload.ok) throw new Error('drive-upload');
+  await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
+    method: 'POST',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'anyone', role: 'reader' }),
+  });
+  const finalRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=webViewLink`, { headers: auth });
+  const finalObj = await finalRes.json();
+  return typeof finalObj.webViewLink === 'string' ? finalObj.webViewLink : null;
+}
+
+function WifiPassword({ data, onChange, error }: { data: QRFormProps['data']; onChange: QRFormProps['onChange']; error?: string }) {
+  const [show, setShow] = useState(false);
+  const noPass = data.encryption === 'nopass';
+  return (
+    <Field label="Mật khẩu" error={error}>
+      {(p) => (
+        <div className="relative">
+          <input
+            {...p}
+            value={data.password || ''}
+            onChange={(e) => onChange('password', e.target.value)}
+            type={show ? 'text' : 'password'}
+            disabled={noPass}
+            autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            className={`${inputClass} !pr-11`}
+          />
+          <button
+            type="button"
+            onClick={() => setShow(v => !v)}
+            disabled={noPass}
+            aria-label={show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            aria-pressed={show}
+            className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-40"
+          >
+            {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+      )}
+    </Field>
+  );
+}
+
+export function QRForm({ type, data, onChange, errors = {}, isDynamic = false, onRequestDynamic }: QRFormProps) {
   // Drive access is asked for only when the visitor wants to upload a file.
   const drive = useGoogleAccess(DRIVE_SCOPE);
+  const reduceMotion = useReducedMotion();
+  const isLinkType = URL_TYPES.has(type) && type !== 'PDF' && type !== 'IMAGE' && type !== 'PNG' && type !== 'FILE';
+
   return (
-    <div className="bg-white dark:bg-[var(--surface)] rounded-2xl p-5 lg:p-6 border border-[var(--border)]/40">
-      <h3 className="text-[17px] font-semibold mb-5 text-[var(--foreground)]">Nhập dữ liệu</h3>
-      <AnimatePresence mode="wait">
+    <div className="bg-white dark:bg-[var(--surface)] rounded-2xl p-4 sm:p-5 lg:p-6 border border-[var(--border)]/40">
+      <h3 className="text-[17px] font-semibold mb-4 text-[var(--foreground)]">Nhập dữ liệu</h3>
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={type}
-          initial={{ opacity: 0, y: 6 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
+          exit={reduceMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
           transition={{ duration: 0.15, ease: [0.25, 0.46, 0.45, 0.94] }}
         >
-          {['URL', 'MAPS', 'YOUTUBE', 'BOOKING', 'INSTAGRAM', 'FACEBOOK', 'TELEGRAM', 'LINKLIST', 'MULTIURL', 'TIKTOK', 'VIDEO', 'FORMS', 'PCR', 'TWITTER', 'SNAPCHAT', 'SPOTIFY', 'GOOGLEDOC', 'REVIEW', 'SHEETS', 'PAYMENT', 'LOGO', 'OFFICE365', 'SHAPED', 'PAYPAL', 'ETSY', 'LINKEDIN', 'CRYPTO', 'CALENDAR', 'SOCIAL', 'REDDIT', 'MENU', 'TICKETS', 'EXCEL', 'VENMO', 'AMAZON', '2DBARCODE', 'UPI', 'ATTENDANCE', 'WECHAT', 'LINE', 'KAKAOTALK'].includes(type) && (
-            <div>
-              <label className={labelClass}>
-                {type === 'YOUTUBE' ? 'Đường dẫn YouTube' : 
-                 type === 'INSTAGRAM' ? 'Đường dẫn Instagram' : 
-                 type === 'FACEBOOK' ? 'Đường dẫn Facebook' :
-                 type === 'TIKTOK' ? 'Đường dẫn TikTok' :
-                 type === 'PAYPAL' ? 'Đường dẫn PayPal' :
-                 type === 'MAPS' ? 'Đường dẫn Google Maps' :
-                 type === 'TELEGRAM' ? 'Link Telegram' :
-                 'URL đích'}
-              </label>
-              <input 
-                value={data.url || ''}
-                onChange={(e) => onChange('url', e.target.value)}
-                type="url" 
-                placeholder="https://..." 
-                className={inputClass}
-              />
-            </div>
+          {isLinkType && (
+            <Field label={URL_LABELS[type] ?? 'URL đích'} error={errors.url} hint={opensHint(data.url)}>
+              {(p) => (
+                <input
+                  {...p}
+                  {...urlInputProps}
+                  value={data.url || ''}
+                  onChange={(e) => onChange('url', e.target.value)}
+                  onBlur={(e) => {
+                    // "google.com" -> "https://google.com" once the visitor leaves the field.
+                    const fixed = normalizeHttpUrl(e.target.value);
+                    if (fixed && fixed !== e.target.value) onChange('url', fixed);
+                  }}
+                  enterKeyHint="done"
+                  placeholder="VD: google.com hoặc https://..."
+                  className={inputClass}
+                />
+              )}
+            </Field>
           )}
 
           {type === 'STORE' && (() => {
@@ -52,437 +233,180 @@ export function QRForm({ type, data, onChange }: QRFormProps) {
             const pkg = parseAndroidPackage(data.androidUrl);
             const hint = (raw: string | undefined, ok: boolean, okText: string, badText: string) =>
               raw ? (
-                <p className={`mt-1 text-[12px] ${ok ? 'text-emerald-600' : 'text-amber-600'}`}>{ok ? okText : badText}</p>
+                <p className={ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>{ok ? okText : badText}</p>
               ) : null;
             return (
               <div className="space-y-3">
                 <p className="text-[12px] leading-relaxed text-[var(--muted)] bg-[var(--surface)] rounded-xl px-3 py-2">
                   Một mã QR duy nhất: iPhone/iPad mở App Store, Android mở Google Play, máy tính hiển thị cả hai nút tải.
                 </p>
-                <div>
-                  <label className={labelClass}>Tên ứng dụng (tuỳ chọn)</label>
-                  <input value={data.appName || ''} onChange={(e) => onChange('appName', e.target.value)} placeholder="VD: QR DrNinhMai" className={inputClass} />
-                </div>
-                <div>
-                  <label className={labelClass}>Link App Store (iOS)</label>
-                  <input value={data.iosUrl || ''} onChange={(e) => onChange('iosUrl', e.target.value)} type="url" placeholder="https://apps.apple.com/vn/app/.../id123456789" className={inputClass} />
-                  {hint(data.iosUrl, !!appleId, `✓ Apple ID: ${appleId}`, 'Không nhận ra link App Store (cần dạng apps.apple.com/.../id123456789)')}
-                </div>
-                <div>
-                  <label className={labelClass}>Link Google Play (Android)</label>
-                  <input value={data.androidUrl || ''} onChange={(e) => onChange('androidUrl', e.target.value)} type="url" placeholder="https://play.google.com/store/apps/details?id=com.example.app" className={inputClass} />
-                  {hint(data.androidUrl, !!pkg, `✓ Package: ${pkg}`, 'Không nhận ra link Google Play (cần dạng play.google.com/store/apps/details?id=...)')}
-                </div>
-                <div>
-                  <label className={labelClass}>Website dự phòng cho máy tính (tuỳ chọn, chỉ mã QR động)</label>
-                  <input value={data.fallbackUrl || ''} onChange={(e) => onChange('fallbackUrl', e.target.value)} type="url" placeholder="https://..." className={inputClass} />
-                </div>
+                <Field label="Tên ứng dụng" optional>
+                  {(p) => <input {...p} value={data.appName || ''} onChange={(e) => onChange('appName', e.target.value)} autoComplete="off" placeholder="VD: QR DrNinhMai" className={inputClass} />}
+                </Field>
+                <Field label="Link App Store (iOS)" hint={hint(data.iosUrl, !!appleId, `✓ Apple ID: ${appleId}`, 'Không nhận ra link App Store (cần dạng apps.apple.com/.../id123456789)')}>
+                  {(p) => <input {...p} {...urlInputProps} value={data.iosUrl || ''} onChange={(e) => onChange('iosUrl', e.target.value)} placeholder="https://apps.apple.com/vn/app/.../id123456789" className={inputClass} />}
+                </Field>
+                <Field label="Link Google Play (Android)" hint={hint(data.androidUrl, !!pkg, `✓ Package: ${pkg}`, 'Không nhận ra link Google Play (cần dạng play.google.com/store/apps/details?id=...)')}>
+                  {(p) => <input {...p} {...urlInputProps} value={data.androidUrl || ''} onChange={(e) => onChange('androidUrl', e.target.value)} placeholder="https://play.google.com/store/apps/details?id=com.example.app" className={inputClass} />}
+                </Field>
+                <Field label="Website dự phòng cho máy tính (chỉ mã QR động)" optional hint={opensHint(data.fallbackUrl)}>
+                  {(p) => <input {...p} {...urlInputProps} value={data.fallbackUrl || ''} onChange={(e) => onChange('fallbackUrl', e.target.value)} placeholder="https://..." className={inputClass} />}
+                </Field>
               </div>
             );
           })()}
 
-          {['TEXT'].includes(type) && (
-            <div>
-              <label className={labelClass}>Nội dung văn bản</label>
-              <textarea 
-                value={data.text || ''}
-                onChange={(e) => onChange('text', e.target.value)}
-                placeholder="Nhập nội dung bất kỳ..." 
-                rows={4}
-                className={`${inputClass} resize-none`}
-              />
-            </div>
+          {type === 'TEXT' && (
+            <Field label="Nội dung văn bản" error={errors.text} hint={<span className="text-[var(--muted)]">{String(data.text || '').length} ký tự{String(data.text || '').length > 300 ? ' · văn bản dài làm mã dày, khó quét hơn' : ''}</span>}>
+              {(p) => (
+                <textarea
+                  {...p}
+                  value={data.text || ''}
+                  onChange={(e) => onChange('text', e.target.value)}
+                  placeholder="Nhập nội dung bất kỳ..."
+                  rows={4}
+                  className={`${inputClass} resize-y`}
+                />
+              )}
+            </Field>
           )}
 
-          {['PHONE', 'WHATSAPP'].includes(type) && (
+          {(type === 'PHONE' || type === 'WHATSAPP' || type === 'SMS') && (
             <div className="space-y-3">
-              <div>
-                <label className={labelClass}>Số điện thoại</label>
-                <input value={data.phone || ''} onChange={(e) => onChange('phone', e.target.value)} type="tel" placeholder="+849..." className={inputClass} />
-              </div>
-              {type === 'WHATSAPP' && (
-                <div>
-                  <label className={labelClass}>Tin nhắn đi kèm</label>
-                  <textarea value={data.message || ''} onChange={(e) => onChange('message', e.target.value)} placeholder="Xin chào..." rows={2} className={`${inputClass} resize-none`} />
-                </div>
+              <Field label={type === 'SMS' ? 'Gửi tới số' : 'Số điện thoại'} error={errors.phone}>
+                {(p) => <input {...p} value={data.phone || ''} onChange={(e) => onChange('phone', e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="VD: 0912 345 678 hoặc +84912..." className={inputClass} />}
+              </Field>
+              {type !== 'PHONE' && (
+                <Field label={type === 'SMS' ? 'Nội dung tin nhắn' : 'Tin nhắn soạn sẵn'} optional>
+                  {(p) => <textarea {...p} value={data.message || ''} onChange={(e) => onChange('message', e.target.value)} placeholder="Xin chào..." rows={2} className={`${inputClass} resize-y`} />}
+                </Field>
               )}
             </div>
           )}
 
-          {['SMS'].includes(type) && (
+          {type === 'EMAIL' && (
             <div className="space-y-3">
-              <div>
-                <label className={labelClass}>Số tới</label>
-                <input value={data.phone || ''} onChange={(e) => onChange('phone', e.target.value)} type="tel" placeholder="+849..." className={inputClass} />
-              </div>
-              <div>
-                <label className={labelClass}>Nội dung SMS</label>
-                <textarea value={data.message || ''} onChange={(e) => onChange('message', e.target.value)} placeholder="..." rows={2} className={`${inputClass} resize-none`} />
-              </div>
-            </div>
-          )}
-
-          {['EMAIL'].includes(type) && (
-            <div className="space-y-3">
-              <div>
-                <label className={labelClass}>Email người nhận</label>
-                <input value={data.email || ''} onChange={(e) => onChange('email', e.target.value)} type="email" placeholder="hi@example.com" className={inputClass} />
-              </div>
-              <div>
-                <label className={labelClass}>Tiêu đề</label>
-                <input value={data.subject || ''} onChange={(e) => onChange('subject', e.target.value)} type="text" className={inputClass} />
-              </div>
-              <div>
-                <label className={labelClass}>Nội dung</label>
-                <textarea value={data.message || ''} onChange={(e) => onChange('message', e.target.value)} rows={3} className={`${inputClass} resize-none`} />
-              </div>
+              <Field label="Email người nhận" error={errors.email}>
+                {(p) => <input {...p} value={data.email || ''} onChange={(e) => onChange('email', e.target.value)} type="email" inputMode="email" autoComplete="email" autoCapitalize="off" spellCheck={false} placeholder="hi@example.com" className={inputClass} />}
+              </Field>
+              <Field label="Tiêu đề" optional>
+                {(p) => <input {...p} value={data.subject || ''} onChange={(e) => onChange('subject', e.target.value)} type="text" autoComplete="off" className={inputClass} />}
+              </Field>
+              <Field label="Nội dung" optional>
+                {(p) => <textarea {...p} value={data.message || ''} onChange={(e) => onChange('message', e.target.value)} rows={3} className={`${inputClass} resize-y`} />}
+              </Field>
             </div>
           )}
 
           {type === 'WIFI' && (
             <div className="space-y-3">
-              <div>
-                <label className={labelClass}>Tên mạng (SSID)</label>
-                <input 
-                  value={data.ssid || ''}
-                  onChange={(e) => onChange('ssid', e.target.value)}
-                  type="text" 
-                  className={inputClass}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={labelClass}>Bảo mật</label>
-                  <select 
-                    value={data.encryption || 'WPA'}
-                    onChange={(e) => onChange('encryption', e.target.value)}
-                    className={inputClass}
-                  >
-                    <option value="WPA">WPA/WPA2</option>
-                    <option value="WEP">WEP</option>
-                    <option value="nopass">Không có mật khẩu</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelClass}>Mật khẩu</label>
-                  <input 
-                    value={data.password || ''}
-                    onChange={(e) => onChange('password', e.target.value)}
-                    type="password" 
-                    className={inputClass}
-                  />
-                </div>
+              <Field label="Tên mạng (SSID)" error={errors.ssid}>
+                {(p) => <input {...p} value={data.ssid || ''} onChange={(e) => onChange('ssid', e.target.value)} type="text" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} className={inputClass} />}
+              </Field>
+              <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
+                <Field label="Bảo mật">
+                  {(p) => (
+                    <select {...p} value={data.encryption || 'WPA'} onChange={(e) => onChange('encryption', e.target.value)} className={inputClass}>
+                      <option value="WPA">WPA/WPA2/WPA3</option>
+                      <option value="WEP">WEP</option>
+                      <option value="nopass">Không có mật khẩu</option>
+                    </select>
+                  )}
+                </Field>
+                <WifiPassword data={data} onChange={onChange} error={errors.password} />
               </div>
             </div>
           )}
 
-          {type === 'VCARD' && (
-            <div className="space-y-6">
-              {/* Personal Info */}
-              <div>
-                <h4 className="text-[14px] font-semibold text-[var(--foreground)] mb-3 pb-1 border-b border-[var(--border)]/40">Thông tin cá nhân</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className={labelClass}>Họ</label>
-                    <input value={data.lastName || ''} onChange={(e) => onChange('lastName', e.target.value)} className={inputClass} placeholder="VD: Nguyễn Văn" />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Tên</label>
-                    <input value={data.firstName || ''} onChange={(e) => onChange('firstName', e.target.value)} className={inputClass} placeholder="VD: An" />
-                  </div>
-                </div>
-                <div>
-                  <label className={labelClass}>Chức danh / Chuyên môn</label>
-                  <input value={data.title || ''} onChange={(e) => onChange('title', e.target.value)} className={inputClass} placeholder="VD: Bác sĩ trưởng khoa" />
-                </div>
-                <div className="mt-3">
-                    <label className={labelClass}>Ảnh đại diện (URL hoặc Tải lên)</label>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                        <input value={data.avatarUrl || ''} onChange={(e) => onChange('avatarUrl', e.target.value)} className={inputClass} placeholder="https://..." />
-                        {drive.token ? (
-                        <label className={`cursor-pointer px-4 border border-[var(--border)] rounded-xl hover:bg-[var(--surface)] transition whitespace-nowrap text-sm font-semibold flex items-center justify-center shrink-0 ${data.uploadingAvatar ? 'opacity-50' : ''}`}>
-                            {data.uploadingAvatar ? 'Đang tải...' : '🖼️ Tải lên'}
-                            <input 
-                                type="file" 
-                                accept="image/*" 
-                                className="hidden" 
-                                disabled={data.uploadingAvatar} 
-                                onChange={async (e) => {
-                                    const file = e.target.files?.[0];
-                                    if (!file) return;
-                                    const token = getGoogleAccessToken(DRIVE_SCOPE);
-                                    if (!token) {
-                                        drive.reset();
-                                        alert('Phiên kết nối Google Drive đã hết hạn, vui lòng bấm "Kết nối Drive" lại.');
-                                        return;
-                                    }
+          {type === 'VCARD' && <VCardForm data={data} onChange={onChange} isDynamic={isDynamic} onRequestDynamic={onRequestDynamic} />}
 
-                                    onChange('uploadingAvatar', 'true');
-                                    try {
-                                        // 1. Create file metadata
-                                        const metaRes = await fetch('https://www.googleapis.com/drive/v3/files', {
-                                            method: 'POST',
-                                            headers: {
-                                                'Authorization': `Bearer ${token}`,
-                                                'Content-Type': 'application/json'
-                                            },
-                                            body: JSON.stringify({ name: file.name, mimeType: file.type })
-                                        });
-                                        
-                                        if (!metaRes.ok) {
-                                            if (metaRes.status === 401 || metaRes.status === 403) drive.reset();
-                                            alert("Lỗi Drive. Vui lòng kết nối lại Google Drive.");
-                                            onChange('uploadingAvatar', 'false');
-                                            return;
-                                        }
-
-                                        const metaObj = await metaRes.json();
-                                        const fileId = metaObj.id;
-
-                                        // 2. Upload actual media content
-                                        await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
-                                            method: 'PATCH',
-                                            headers: {
-                                                'Authorization': `Bearer ${token}`,
-                                                'Content-Type': file.type
-                                            },
-                                            body: file
-                                        });
-
-                                        // 3. Set public permissions
-                                        await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
-                                            method: 'POST',
-                                            headers: {
-                                                'Authorization': `Bearer ${token}`,
-                                                'Content-Type': 'application/json'
-                                            },
-                                            body: JSON.stringify({ type: 'anyone', role: 'reader' })
-                                        });
-
-                                        // 4. Get the view link
-                                        const finalRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=webViewLink`, {
-                                            headers: { 'Authorization': `Bearer ${token}` }
-                                        });
-                                        const finalObj = await finalRes.json();
-
-                                        if (finalObj.webViewLink) {
-                                            onChange('avatarUrl', finalObj.webViewLink);
-                                        } else {
-                                            alert("Đã tải lên nhưng không lấy được link chia sẻ.");
-                                        }
-                                    } catch(err) {
-                                        alert("Lỗi tải ảnh lên Google Drive: " + err);
-                                    }
-                                    onChange('uploadingAvatar', 'false');
-                                }} 
-                            />
-                        </label>
-                        ) : (
-                            <button type="button" onClick={drive.connect} className="cursor-pointer px-4 py-2.5 border border-[var(--border)] rounded-xl hover:bg-[var(--surface)] transition whitespace-nowrap text-sm font-semibold flex items-center justify-center shrink-0" title="Cho phép lưu ảnh vào Google Drive của bạn">
-                                🔗 Kết nối Drive để tải lên
-                            </button>
-                        )}
-                    </div>
-                </div>
-              </div>
-
-              {/* Contact Info */}
-              <div>
-                <h4 className="text-[14px] font-semibold text-[var(--foreground)] mb-3 pb-1 border-b border-[var(--border)]/40">Liên hệ</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div>
-                    <label className={labelClass}>SĐT Di động</label>
-                    <input value={data.mobile || data.phone || ''} onChange={(e) => onChange('mobile', e.target.value)} className={inputClass} type="tel" />
-                  </div>
-                  <div>
-                    <label className={labelClass}>SĐT Cơ quan</label>
-                    <input value={data.workPhone || ''} onChange={(e) => onChange('workPhone', e.target.value)} className={inputClass} type="tel" />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className={labelClass}>Email</label>
-                    <input value={data.email || ''} onChange={(e) => onChange('email', e.target.value)} className={inputClass} type="email" />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Trang web</label>
-                    <input value={data.website || ''} onChange={(e) => onChange('website', e.target.value)} className={inputClass} type="url" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Work & Details */}
-              <div>
-                <h4 className="text-[14px] font-semibold text-[var(--foreground)] mb-3 pb-1 border-b border-[var(--border)]/40">Công việc & Địa chỉ</h4>
-                <div className="mb-3">
-                  <label className={labelClass}>Công ty / Tổ chức</label>
-                  <input value={data.company || ''} onChange={(e) => onChange('company', e.target.value)} className={inputClass} />
-                </div>
-                <div className="mb-3">
-                  <label className={labelClass}>Địa chỉ</label>
-                  <input value={data.address || ''} onChange={(e) => onChange('address', e.target.value)} className={inputClass} />
-                </div>
-                <div>
-                  <label className={labelClass}>Ghi chú</label>
-                  <textarea value={data.notes || ''} onChange={(e) => onChange('notes', e.target.value)} className={`${inputClass} resize-none`} rows={2} />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {['PDF', 'IMAGE'].includes(type) && (
-            <div className="p-6 border border-dashed border-[var(--border)] rounded-2xl text-center hover:bg-[var(--surface)] transition">
-              <div className="text-[var(--muted)] mb-4 text-sm font-medium">Tải tệp lên Google Drive</div>
+          {(type === 'PDF' || type === 'IMAGE') && (
+            <div className="p-5 sm:p-6 border border-dashed border-[var(--border)] rounded-2xl text-center">
+              <div className="text-[var(--muted)] mb-4 text-sm font-medium">Tải tệp lên Google Drive của bạn, mã QR sẽ mở tệp đó</div>
               {!data.url ? (
                 drive.token ? (
                   <label className="cursor-pointer apple-btn apple-btn-primary">
-                     Chọn tệp
-                     <input 
-                        type="file" 
-                        accept={type === 'PDF' ? ".pdf" : "image/*"}
-                        className="hidden" 
-                        onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if(!file) return;
-                            
-                            const token = getGoogleAccessToken(DRIVE_SCOPE);
-                            if (!token) {
-                                drive.reset();
-                                alert('Phiên kết nối Google Drive đã hết hạn, vui lòng bấm "Kết nối Google Drive" lại.');
-                                return;
-                            }
-
-                            onChange('uploading', 'true');
-                            
-                            try {
-                                const metaRes = await fetch('https://www.googleapis.com/drive/v3/files', {
-                                    method: 'POST',
-                                    headers: {
-                                        'Authorization': `Bearer ${token}`,
-                                        'Content-Type': 'application/json'
-                                    },
-                                    body: JSON.stringify({ name: file.name, mimeType: file.type })
-                                });
-                                
-                                if (!metaRes.ok) {
-                                    if (metaRes.status === 401 || metaRes.status === 403) drive.reset();
-                                    alert("Lỗi Drive. Vui lòng kết nối lại Google Drive.");
-                                    onChange('uploading', 'false');
-                                    return;
-                                }
-
-                                const metaObj = await metaRes.json();
-                                const fileId = metaObj.id;
-
-                                await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
-                                    method: 'PATCH',
-                                    headers: {
-                                        'Authorization': `Bearer ${token}`,
-                                        'Content-Type': file.type
-                                    },
-                                    body: file
-                                });
-
-                                await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions`, {
-                                    method: 'POST',
-                                    headers: {
-                                        'Authorization': `Bearer ${token}`,
-                                        'Content-Type': 'application/json'
-                                    },
-                                    body: JSON.stringify({ type: 'anyone', role: 'reader' })
-                                });
-
-                                const finalRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=webViewLink`, {
-                                    headers: { 'Authorization': `Bearer ${token}` }
-                                });
-                                const finalObj = await finalRes.json();
-
-                                if (finalObj.webViewLink) {
-                                    onChange('url', finalObj.webViewLink);
-                                } else {
-                                    alert("Đã tải lên nhưng không lấy được Link chia sẻ.");
-                                }
-                            } catch(err) {
-                                alert("Lỗi kết nối Google Drive.");
-                            }
-                            onChange('uploading', 'false');
-                        }}
-                     />
+                    Chọn tệp {type === 'PDF' ? 'PDF' : 'ảnh'}
+                    <input
+                      type="file"
+                      accept={type === 'PDF' ? '.pdf,application/pdf' : 'image/*'}
+                      className="sr-only"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        const token = getGoogleAccessToken(DRIVE_SCOPE);
+                        if (!token) {
+                          drive.reset();
+                          toast.warning('Phiên kết nối Google Drive đã hết hạn, vui lòng bấm "Kết nối Google Drive" lại.');
+                          return;
+                        }
+                        onChange('uploading', 'true');
+                        try {
+                          const link = await uploadToDrive(file, token, drive.reset);
+                          if (link) {
+                            onChange('url', link);
+                            toast.success('Đã tải tệp lên Google Drive.');
+                          } else {
+                            toast.error('Đã tải lên nhưng không lấy được link chia sẻ.');
+                          }
+                        } catch {
+                          toast.error('Lỗi Google Drive. Vui lòng kết nối lại Google Drive rồi thử lại.');
+                        }
+                        onChange('uploading', 'false');
+                      }}
+                    />
                   </label>
                 ) : (
                   <button type="button" onClick={drive.connect} className="apple-btn apple-btn-primary">
-                     Kết nối Google Drive để chọn tệp
+                    Kết nối Google Drive để chọn tệp
                   </button>
                 )
               ) : (
-                  <div className="text-[var(--green)] font-medium flex flex-col items-center">
-                     <span className="text-2xl mb-2">✓</span>
-                     Tệp đã tải lên thành công
-                     <span className="text-xs text-[var(--muted)] mt-2 break-all">{data.url}</span>
-                     <button onClick={() => onChange('url', '')} className="mt-3 text-xs text-[var(--red)] hover:underline">Xoá tệp</button>
-                  </div>
+                <div className="text-[var(--green)] font-medium flex flex-col items-center">
+                  <span className="text-2xl mb-2" aria-hidden="true">✓</span>
+                  Tệp đã tải lên thành công
+                  <span className="text-xs text-[var(--muted)] mt-2 break-all">{data.url}</span>
+                  <button type="button" onClick={() => onChange('url', '')} className="mt-3 min-h-11 px-3 text-xs text-red-600 hover:underline">Xoá tệp</button>
+                </div>
               )}
-              {drive.error && <div className="mt-3 text-xs text-[var(--red)]">{drive.error}</div>}
+              {drive.error && <div className="mt-3 text-xs text-red-600">{drive.error}</div>}
+              {errors.url && <p className="mt-1.5 text-[12px] text-red-600 dark:text-red-400" role="alert">{errors.url}</p>}
               {data.uploading === 'true' && (
-                  <div className="mt-4 text-sm text-[var(--accent)] animate-pulse font-medium">Đang tải lên...</div>
+                <div className="mt-4 text-sm text-[var(--accent)] motion-safe:animate-pulse font-medium" role="status">Đang tải lên...</div>
               )}
             </div>
           )}
 
+          {errors._form && (
+            <p className="mt-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 px-3 py-2 text-[13px] text-amber-700 dark:text-amber-300" role="alert">{errors._form}</p>
+          )}
         </motion.div>
       </AnimatePresence>
 
       {/* Optional Fields */}
-      <div className="mt-5 pt-5 border-t border-[var(--border)]/30 space-y-3">
-        <div>
-          <label className={labelClass}>Tên mã QR <span className="text-[var(--muted)] font-normal">(tuỳ chọn)</span></label>
-          <input 
-            value={data.qrName || ''}
-            onChange={(e) => onChange('qrName', e.target.value)}
-            type="text" 
-            placeholder="VD: Poster A tầng 3, Menu nhà hàng..." 
-            className={inputClass}
-          />
-        </div>
-        <div>
-          <label className={labelClass}>Danh mục <span className="text-[var(--muted)] font-normal">(tuỳ chọn)</span></label>
-          <select 
-            value={data.category || ''}
-            onChange={(e) => onChange('category', e.target.value)}
-            className={inputClass}
-          >
-            <option value="">Chưa phân loại</option>
-            <option value="automotive">Automotive</option>
-            <option value="books">Books and Literature</option>
-            <option value="business">Business and Finance</option>
-            <option value="careers">Careers</option>
-            <option value="education">Education</option>
-            <option value="events">Events and Attractions</option>
-            <option value="family">Family and Relationships</option>
-            <option value="fine-art">Fine Art</option>
-            <option value="food">Food & Drink</option>
-            <option value="health">Healthy Living</option>
-            <option value="hobbies">Hobbies & Interests</option>
-            <option value="home">Home & Garden</option>
-            <option value="medical">Medical Health</option>
-            <option value="movies">Movies</option>
-            <option value="music">Music and Audio</option>
-            <option value="news">News and Politics</option>
-            <option value="finance">Personal Finance</option>
-            <option value="pets">Pets</option>
-            <option value="pop-culture">Pop Culture</option>
-            <option value="real-estate">Real Estate</option>
-            <option value="religion">Religion & Spirituality</option>
-            <option value="science">Science</option>
-            <option value="shopping">Shopping</option>
-            <option value="sports">Sports</option>
-            <option value="fashion">Style & Fashion</option>
-            <option value="technology">Technology & Computing</option>
-            <option value="television">Television</option>
-            <option value="travel">Travel</option>
-            <option value="gaming">Video Gaming</option>
-          </select>
-        </div>
+      <div className="mt-5 pt-5 border-t border-[var(--border)]/30 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Tên mã QR" optional>
+          {(p) => (
+            <input
+              {...p}
+              value={data.qrName || ''}
+              onChange={(e) => onChange('qrName', e.target.value)}
+              type="text"
+              autoComplete="off"
+              placeholder="VD: Poster A tầng 3, Menu nhà hàng..."
+              className={inputClass}
+            />
+          )}
+        </Field>
+        <Field label="Danh mục" optional>
+          {(p) => (
+            <select {...p} value={data.category || ''} onChange={(e) => onChange('category', e.target.value)} className={inputClass}>
+              <option value="">Chưa phân loại</option>
+              {CATEGORIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          )}
+        </Field>
       </div>
     </div>
   );

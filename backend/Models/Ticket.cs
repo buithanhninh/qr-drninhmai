@@ -38,6 +38,9 @@ namespace QR.Backend.Models
         public DateTime IssuedAt { get; set; } = DateTime.UtcNow;
         public DateTime? CheckedInAt { get; set; }
 
+        /// <summary>When the ticket was last emailed to the attendee (null = never sent).</summary>
+        public DateTime? EmailSentAt { get; set; }
+
         // Navigation
         public ICollection<EventCheckIn> CheckIns { get; set; } = new List<EventCheckIn>();
     }

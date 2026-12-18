@@ -15,12 +15,10 @@ namespace QR.Backend.Controllers
     public class QRCodesController : ControllerBase
     {
         private readonly AppDbContext _context;
-        private readonly QRCodeGeneratorService _qrService;
 
-        public QRCodesController(AppDbContext context, QRCodeGeneratorService qrService)
+        public QRCodesController(AppDbContext context)
         {
             _context = context;
-            _qrService = qrService;
         }
 
         // User id comes from the validated JWT "sub" claim, never from the request.
@@ -52,6 +50,16 @@ namespace QR.Backend.Controllers
             return trimmed.Length > 200 ? trimmed[..200] : trimmed;
         }
 
+        // Content + Design are stored as JSON (logos and vCard photos as compressed data URLs).
+        // Anything above this is an uncompressed upload, not a QR project.
+        private const int MaxStoredJsonChars = 3 * 1024 * 1024;
+
+        private static IActionResult TooLarge() => new ObjectResult(new
+        {
+            message = "Dữ liệu mã QR quá lớn (tối đa 3 MB). Vui lòng dùng ảnh/logo nhỏ hơn.",
+        })
+        { StatusCode = StatusCodes.Status413PayloadTooLarge };
+
         private static bool IsJsonObject(JsonElement? element) =>
             element.HasValue && element.Value.ValueKind == JsonValueKind.Object;
 
@@ -63,45 +71,36 @@ namespace QR.Backend.Controllers
             if (string.IsNullOrWhiteSpace(request.Type) || request.Content.ValueKind != JsonValueKind.Object)
                 return BadRequest(new { message = "Thiếu loại mã hoặc nội dung." });
 
+            var contentJson = request.Content.GetRawText();
+            var designJson = request.Design.ValueKind == JsonValueKind.Object ? request.Design.GetRawText() : "{}";
+            if (contentJson.Length + designJson.Length > MaxStoredJsonChars) return TooLarge();
+
+            // The short code is the public /q/{code} link: retry on the (very unlikely) collision.
+            var shortCode = ShortCodes.New();
+            for (var attempt = 0; attempt < 5 && await _context.QRCodes.AnyAsync(q => q.ShortCode == shortCode); attempt++)
+                shortCode = ShortCodes.New();
+
             var qrCode = new QRCode
             {
                 UserId = userId,
                 Name = CleanName(request.Name),
                 IsDynamic = request.IsDynamic,
                 Type = request.Type,
-                Content = request.Content.GetRawText(),
-                Design = request.Design.ValueKind == JsonValueKind.Object ? request.Design.GetRawText() : "{}",
-                ShortCode = _qrService.GenerateShortCode(),
+                Content = contentJson,
+                Design = designJson,
+                ShortCode = shortCode,
                 Status = "Active",
                 CreatedAt = DateTime.UtcNow
             };
 
-            string payload = string.Empty;
-
-            if (request.IsDynamic)
-            {
-                // Dynamic QR Codes point to our redirect server domain
-                // Hardcoding domain for MVP, should be read from config
-                payload = $"https://qr.drninhmai.io.vn/q/{qrCode.ShortCode}";
-            }
-            else
-            {
-                // Static QR Codes contain data directly
-                payload = _qrService.FormatPayload(request.Type, request.Content);
-            }
-
-            // Generate Base64 image
-            var base64Image = _qrService.GenerateBase64QRCode(payload);
-
             _context.QRCodes.Add(qrCode);
             await _context.SaveChangesAsync();
 
+            // The browser renders the QR image itself; only the identifiers are needed.
             return Ok(new
             {
                 id = qrCode.Id,
-                shortCode = qrCode.ShortCode,
-                base64Image = $"data:image/png;base64,{base64Image}",
-                payload = payload
+                shortCode = qrCode.ShortCode
             });
         }
 
@@ -138,8 +137,68 @@ namespace QR.Backend.Controllers
                         .Max(a => (DateTime?)a.Timestamp),
                 }).ToListAsync();
 
-            return Ok(qrs);
+            // Embedded images (vCard avatar/cover, product photos, logos) can be megabytes each:
+            // the list carries OmittedValue instead and the editor loads the full item from GET mine/{id}.
+            return Ok(qrs.Select(q => new
+            {
+                q.Id, q.Name, q.Type, q.ShortCode, q.IsDynamic, q.CreatedAt, q.UpdatedAt,
+                Content = StripDataUrls(q.Content),
+                Design = StripDataUrls(q.Design),
+                q.Scans, q.Scans7d, q.LastScanAt,
+            }));
         }
+
+        /// <summary>Placeholder for large embedded data: URLs in list responses.</summary>
+        public const string OmittedValue = "__omitted__";
+        private const int MaxListedDataUrlChars = 2048;
+
+        /// <summary>Replaces every large "data:" string inside a JSON document with <see cref="OmittedValue"/>.</summary>
+        internal static string StripDataUrls(string? json)
+        {
+            if (string.IsNullOrEmpty(json) || !json.Contains("data:", StringComparison.Ordinal)) return json ?? "{}";
+            try
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(json);
+                if (node == null) return json;
+                var replaced = StripNode(node);
+                return replaced ? node.ToJsonString() : json;
+            }
+            catch (JsonException)
+            {
+                return json;
+            }
+        }
+
+        private static bool StripNode(System.Text.Json.Nodes.JsonNode node)
+        {
+            var changed = false;
+            switch (node)
+            {
+                case System.Text.Json.Nodes.JsonObject obj:
+                    foreach (var key in obj.Select(p => p.Key).ToList())
+                    {
+                        var child = obj[key];
+                        if (IsLargeDataUrl(child)) { obj[key] = OmittedValue; changed = true; }
+                        else if (child != null && StripNode(child)) changed = true;
+                    }
+                    break;
+                case System.Text.Json.Nodes.JsonArray arr:
+                    for (var i = 0; i < arr.Count; i++)
+                    {
+                        var child = arr[i];
+                        if (IsLargeDataUrl(child)) { arr[i] = OmittedValue; changed = true; }
+                        else if (child != null && StripNode(child)) changed = true;
+                    }
+                    break;
+            }
+            return changed;
+        }
+
+        private static bool IsLargeDataUrl(System.Text.Json.Nodes.JsonNode? node) =>
+            node is System.Text.Json.Nodes.JsonValue value
+            && value.TryGetValue<string>(out var text)
+            && text.Length > MaxListedDataUrlChars
+            && text.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Loads one of the caller's projects (used by the editor).</summary>
         [HttpGet("mine/{id:int}")]
@@ -175,6 +234,7 @@ namespace QR.Backend.Controllers
                 if (!IsJsonObject(request.Design)) return BadRequest(new { message = "Thiết kế không hợp lệ." });
                 qr.Design = request.Design!.Value.GetRawText();
             }
+            if ((qr.Content?.Length ?? 0) + (qr.Design?.Length ?? 0) > MaxStoredJsonChars) return TooLarge();
             qr.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 

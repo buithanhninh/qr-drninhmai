@@ -6,8 +6,8 @@ const faqs = [
     category: "Cơ Bản Về Mã QR",
     questions: [
         { q: "Mã QR là gì?", a: "Mã QR (Quick Response) là một loại mã vạch ma trận hai chiều có thể chứa nhiều loại dữ liệu như Liên kết (URL), Văn bản, Số điện thoại, Email, Thông tin chia sẻ Wifi, vCard. Giúp người dùng quét bằng Camera điện thoại để truy xuất thông tin ngay lập tức." },
-        { q: "Mã QR tĩnh và Động khác gì nhau?", a: "Mã QR tĩnh chứa trực tiếp thông tin nên khi đã tạo, bạn KHÔNG THỂ thay đổi nội dung bên trong mã. \n\nMã QR Động (Dynamic QR - Đang nâng cấp) là mã chứa một đường link trung gian. Bạn CÓ THỂ chỉnh sửa đích đến của URL bất cứ lúc nào." },
-        { q: "Có cần cài ứng dụng riêng để quét QR không?", a: "Phần lớn là KHÔNG CẦN. Nếu bạn dùng iOS (iPhone/iPad), Camera mặc định hoặc Control Center đã tích hợp tính năng quét mã QR tự động. Trên Android 9+ (Samsung, Xiaomi, Oppo...), Camera cũng nhận diện sẵn QR. Bạn chỉ cần giơ máy ảnh về phía mã." }
+        { q: "Mã QR tĩnh và động khác gì nhau?", a: "Mã QR tĩnh chứa trực tiếp thông tin nên sau khi tạo, bạn không thể thay đổi nội dung bên trong mã. \n\nMã QR động chứa một đường dẫn ngắn của hệ thống. Bạn có thể sửa nội dung hoặc đích đến bất cứ lúc nào trong Dự án của tôi mà không phải in lại mã, đồng thời xem được số lượt quét." },
+        { q: "Có cần cài ứng dụng riêng để quét QR không?", a: "Thường là không cần. Nếu bạn dùng iOS (iPhone/iPad), Camera mặc định hoặc Control Center đã tích hợp tính năng quét mã QR tự động. Trên Android 9+ (Samsung, Xiaomi, Oppo...), Camera cũng nhận diện sẵn QR. Bạn chỉ cần giơ máy ảnh về phía mã." }
     ]
   },
   {

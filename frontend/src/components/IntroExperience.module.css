@@ -1,21 +1,8 @@
-:global(html[data-qr-intro='play']),
-:global(html[data-qr-intro='reduce']) {
-  overflow: hidden;
-}
-
-:global(body.qr-intro-active) {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
-:global(html[data-qr-intro='play'] [data-intro-shell]),
-:global(html[data-qr-intro='reduce'] [data-intro-shell]) {
-  pointer-events: none;
-  user-select: none;
-}
-
+/* The intro is a brief (< 1s) overlay that never blocks the page: it lets taps through and the
+   page underneath stays interactive and scrollable. Any key or tap ends it. */
 .intro {
-  --intro-exit-duration: 480ms;
+  --intro-exit-duration: 320ms;
+  pointer-events: none;
   --intro-ink: #080a17;
   --intro-panel-start: #10142c;
   --intro-panel-end: #17122f;
@@ -97,7 +84,7 @@
   gap: 24px;
   padding-inline-end: 120px;
   opacity: 0;
-  animation: introFadeDown 420ms cubic-bezier(.16, 1, .3, 1) 80ms forwards;
+  animation: introFadeDown 260ms cubic-bezier(.16, 1, .3, 1) 0ms forwards;
 }
 
 .brand {
@@ -165,7 +152,7 @@
   letter-spacing: .15em;
   text-transform: uppercase;
   opacity: 0;
-  animation: introFadeUp 420ms cubic-bezier(.16, 1, .3, 1) 180ms forwards;
+  animation: introFadeUp 260ms cubic-bezier(.16, 1, .3, 1) 40ms forwards;
 }
 
 .eyebrow::before {
@@ -182,7 +169,7 @@
   line-height: .98;
   letter-spacing: -.065em;
   opacity: 0;
-  animation: introStatement 720ms cubic-bezier(.16, 1, .3, 1) 230ms forwards;
+  animation: introStatement 360ms cubic-bezier(.16, 1, .3, 1) 60ms forwards;
 }
 
 .statement span {
@@ -199,7 +186,7 @@
   font-size: clamp(14px, 1.35vw, 18px);
   line-height: 1.65;
   opacity: 0;
-  animation: introFadeUp 520ms cubic-bezier(.16, 1, .3, 1) 420ms forwards;
+  animation: introFadeUp 300ms cubic-bezier(.16, 1, .3, 1) 140ms forwards;
 }
 
 .dataLanes {
@@ -223,12 +210,12 @@
   background: rgb(255 255 255 / 4%);
   opacity: 0;
   transform: translate3d(-24px, 0, 0);
-  animation: introLane 500ms cubic-bezier(.16, 1, .3, 1) forwards;
+  animation: introLane 280ms cubic-bezier(.16, 1, .3, 1) forwards;
 }
 
-.dataLane:nth-child(1) { animation-delay: 520ms; }
-.dataLane:nth-child(2) { animation-delay: 640ms; }
-.dataLane:nth-child(3) { animation-delay: 760ms; }
+.dataLane:nth-child(1) { animation-delay: 160ms; }
+.dataLane:nth-child(2) { animation-delay: 200ms; }
+.dataLane:nth-child(3) { animation-delay: 240ms; }
 
 .dataLane::after {
   position: absolute;
@@ -238,7 +225,7 @@
   content: '';
   background: linear-gradient(90deg, transparent, rgb(124 108 255 / 24%), transparent);
   transform: skewX(-16deg);
-  animation: introLaneSignal 760ms ease 920ms forwards;
+  animation: introLaneSignal 360ms ease 300ms forwards;
 }
 
 .dataLane span {
@@ -282,7 +269,7 @@
   place-items: center;
   opacity: 0;
   transform: translate3d(46px, 0, 0) rotate(1.2deg);
-  animation: introPatternEnter 720ms cubic-bezier(.16, 1, .3, 1) 260ms forwards;
+  animation: introPatternEnter 360ms cubic-bezier(.16, 1, .3, 1) 40ms forwards;
 }
 
 .patternSide::before {
@@ -293,7 +280,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, rgb(124 108 255 / 20%), rgb(216 77 189 / 7%) 42%, transparent 70%);
   transform: scale(.8);
-  animation: introAura 1500ms cubic-bezier(.45, 0, .55, 1) 380ms both;
+  animation: introAura 600ms cubic-bezier(.45, 0, .55, 1) 100ms both;
 }
 
 .patternCard {
@@ -383,7 +370,7 @@
   opacity: 0;
   transform-box: fill-box;
   transform-origin: center;
-  animation: introModule 340ms cubic-bezier(.16, 1, .3, 1) forwards;
+  animation: introModule 200ms cubic-bezier(.16, 1, .3, 1) forwards;
 }
 
 .scanLine {
@@ -394,7 +381,7 @@
   opacity: 0;
   background: linear-gradient(90deg, transparent, var(--intro-cyan) 22%, #fff 50%, var(--intro-accent-hot) 78%, transparent);
   box-shadow: 0 0 16px rgb(68 215 232 / 80%);
-  animation: introScan 720ms cubic-bezier(.65, 0, .35, 1) 1280ms forwards;
+  animation: introScan 360ms cubic-bezier(.65, 0, .35, 1) 260ms forwards;
 }
 
 .cornerLabel {
@@ -414,7 +401,7 @@
   padding: 13px 6px 2px;
   opacity: 0;
   transform: translate3d(0, 10px, 0);
-  animation: introVerification 420ms cubic-bezier(.16, 1, .3, 1) 1660ms forwards;
+  animation: introVerification 240ms cubic-bezier(.16, 1, .3, 1) 360ms forwards;
 }
 
 .verification > span {
@@ -462,7 +449,7 @@
   letter-spacing: .12em;
   text-transform: uppercase;
   opacity: 0;
-  animation: introFadeUp 420ms cubic-bezier(.16, 1, .3, 1) 1760ms forwards;
+  animation: introFadeUp 240ms cubic-bezier(.16, 1, .3, 1) 380ms forwards;
 }
 
 .handoffLine i {
@@ -489,8 +476,9 @@
   font-weight: 650;
   cursor: pointer;
   opacity: 0;
+  pointer-events: auto;
   backdrop-filter: blur(10px);
-  animation: introFadeDown 420ms cubic-bezier(.16, 1, .3, 1) 160ms forwards;
+  animation: introFadeDown 200ms cubic-bezier(.16, 1, .3, 1) 0ms forwards;
   transition: color 180ms ease, border-color 180ms ease, background 180ms ease;
 }
 

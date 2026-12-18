@@ -18,10 +18,12 @@ declare global {
   }
 }
 
-const NORMAL_HOLD_MS = 2020;
-const NORMAL_EXIT_MS = 480;
-const QUICK_EXIT_MS = 180;
-const REDUCED_HOLD_MS = 40;
+// The whole intro (hold + exit) stays under one second and never blocks the page:
+// the overlay lets clicks through, any key or tap ends it at once.
+const NORMAL_HOLD_MS = 600;
+const NORMAL_EXIT_MS = 320;
+const QUICK_EXIT_MS = 160;
+const REDUCED_HOLD_MS = 0;
 const REDUCED_EXIT_MS = 120;
 
 const QR_PATTERN = [
@@ -48,47 +50,16 @@ const QR_PATTERN = [
   '111111100010100010100',
 ];
 
-type LockedShell = {
-  element: HTMLElement;
-  hadInert: boolean;
-  hadBusy: boolean;
-  busyValue: string | null;
-};
-
-function lockShells(): LockedShell[] {
-  document.body.classList.add('qr-intro-active');
-
-  return Array.from(document.querySelectorAll<HTMLElement>('[data-intro-shell]')).map((element) => {
-    const hasPreflightState = element.hasAttribute('data-qr-intro-lock');
-    const lockedShell = {
-      element,
-      hadInert: hasPreflightState
-        ? element.getAttribute('data-qr-intro-had-inert') === '1'
-        : element.hasAttribute('inert'),
-      hadBusy: hasPreflightState
-        ? element.getAttribute('data-qr-intro-had-busy') === '1'
-        : element.hasAttribute('aria-busy'),
-      busyValue: hasPreflightState
-        ? element.getAttribute('data-qr-intro-busy')
-        : element.getAttribute('aria-busy'),
-    };
-
-    element.setAttribute('data-qr-intro-lock', 'runtime');
-    element.setAttribute('inert', '');
-    element.setAttribute('aria-busy', 'true');
-
-    return lockedShell;
-  });
-}
-
-function unlockShells(lockedShells: LockedShell[]) {
+/**
+ * The pre-hydration script may have made the page inert while the intro shows. The intro must
+ * never block typing, so the page is released as soon as this component runs.
+ */
+function releaseShells() {
   document.body.classList.remove('qr-intro-active');
-
-  lockedShells.forEach(({ element, hadInert, hadBusy, busyValue }) => {
-    if (!hadInert) element.removeAttribute('inert');
-    if (hadBusy) element.setAttribute('aria-busy', busyValue ?? 'true');
+  document.querySelectorAll<HTMLElement>('[data-qr-intro-lock]').forEach((element) => {
+    if (element.getAttribute('data-qr-intro-had-inert') !== '1') element.removeAttribute('inert');
+    if (element.getAttribute('data-qr-intro-had-busy') === '1') element.setAttribute('aria-busy', element.getAttribute('data-qr-intro-busy') ?? 'true');
     else element.removeAttribute('aria-busy');
-
     element.removeAttribute('data-qr-intro-lock');
     element.removeAttribute('data-qr-intro-had-inert');
     element.removeAttribute('data-qr-intro-had-busy');
@@ -106,16 +77,17 @@ export function IntroExperience() {
     const mode = window.__QR_INTRO_MODE__ ?? (root.dataset.qrIntro as IntroMode | undefined) ?? 'skip';
 
     root.dataset.qrIntro = mode;
+    releaseShells();
     if (mode === 'skip') return;
 
-    const lockedShells = lockShells();
     let holdTimer = 0;
     let removeTimer = 0;
     let settled = false;
     let cleaned = false;
 
     const removeListeners = () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('pointerdown', handlePointerDown, true);
       window.removeEventListener('pageshow', handlePageShow);
     };
 
@@ -126,7 +98,7 @@ export function IntroExperience() {
       window.clearTimeout(removeTimer);
       window.__QR_INTRO_PREHYDRATION_CLEANUP__?.();
       removeListeners();
-      unlockShells(lockedShells);
+      releaseShells();
       exitRef.current = () => {};
       delete window.__QR_INTRO_FORCE_EXIT__;
       delete window.__QR_INTRO_PREHYDRATION_CLEANUP__;
@@ -145,12 +117,17 @@ export function IntroExperience() {
       window.clearTimeout(holdTimer);
       introRef.current?.style.setProperty('--intro-exit-duration', `${exitDuration}ms`);
       setPhase('leaving');
-      unlockShells(lockedShells);
+      releaseShells();
       removeTimer = window.setTimeout(complete, exitDuration);
     };
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') beginExit(QUICK_EXIT_MS);
+    // Any key or tap ends the intro immediately; the event still reaches the page.
+    function handleKeyDown() {
+      beginExit(0);
+    }
+
+    function handlePointerDown() {
+      beginExit(0);
     }
 
     function handlePageShow(event: PageTransitionEvent) {
@@ -159,7 +136,8 @@ export function IntroExperience() {
 
     exitRef.current = () => beginExit(QUICK_EXIT_MS);
     window.__QR_INTRO_FORCE_EXIT__ = () => beginExit(0);
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('pointerdown', handlePointerDown, true);
     window.addEventListener('pageshow', handlePageShow);
 
     const totalDuration = mode === 'reduce'
@@ -187,6 +165,7 @@ export function IntroExperience() {
       className={`${styles.intro} ${phase === 'leaving' ? styles.leaving : ''}`}
       data-testid="payload-pattern-intro"
       data-intro-phase={phase}
+      aria-hidden="true"
     >
       <div className={`${styles.curtain} ${styles.curtainStart}`} aria-hidden="true" />
       <div className={`${styles.curtain} ${styles.curtainEnd}`} aria-hidden="true" />
@@ -240,7 +219,7 @@ export function IntroExperience() {
                   {QR_PATTERN.flatMap((row, rowIndex) =>
                     Array.from(row).map((cell, columnIndex) => {
                       if (cell !== '1') return null;
-                      const delay = 420 + ((rowIndex * 13 + columnIndex * 7) % 15) * 48;
+                      const delay = 60 + ((rowIndex * 13 + columnIndex * 7) % 15) * 16;
                       return (
                         <rect
                           key={`${rowIndex}-${columnIndex}`}
@@ -278,7 +257,7 @@ export function IntroExperience() {
         </div>
       </div>
 
-      <button type="button" data-qr-intro-skip className={styles.skip} onClick={handleSkip} aria-label="Bỏ qua phần mở đầu">
+      <button type="button" data-qr-intro-skip className={styles.skip} onClick={handleSkip} tabIndex={-1} aria-label="Bỏ qua phần mở đầu">
         Bỏ qua <span aria-hidden="true">↗</span>
       </button>
     </div>

@@ -1,7 +1,21 @@
 'use client';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { CalendarDays, MapPin, Users, ArrowLeft, Sparkles } from 'lucide-react';
+import { CalendarDays, MapPin, Users, ArrowLeft, Sparkles, Copy, Check } from 'lucide-react';
+import { getAccountToken } from '@/utils/session';
+import { eventJson, needsLogin, errorMessage } from '../eventApi';
+import { LoginRequired } from '../EventScreens';
+import { vnInputToIso } from '../eventTime';
+
+interface CreatedEvent {
+  id: number;
+  eventCode: string;
+  checkInSecret: string;
+  status: string;
+  title: string;
+}
+
+const noopSubscribe = () => () => {};
 
 export default function CreateEventPage() {
   const [form, setForm] = useState({
@@ -13,32 +27,50 @@ export default function CreateEventPage() {
     maxCapacity: 0,
   });
   const [saving, setSaving] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<CreatedEvent | null>(null);
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [secretCopied, setSecretCopied] = useState(false);
+  // Read the token on the client only (null during server render).
+  const hasAccount = useSyncExternalStore(noopSubscribe, () => !!getAccountToken(), () => true);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const userStr = localStorage.getItem('qr_user');
-    if (!userStr) { alert('Vui lòng đăng nhập trước'); return; }
-    const user = JSON.parse(userStr);
+    if (!getAccountToken()) { setLoginRequired(true); return; }
 
+    // The inputs are Vietnam wall-clock time; the API stores UTC.
+    const startDate = vnInputToIso(form.startDate);
+    const endDate = vnInputToIso(form.endDate);
+    if (!startDate || !endDate) { setFormError('Vui lòng chọn thời gian bắt đầu và kết thúc'); return; }
+    if (new Date(endDate) < new Date(startDate)) { setFormError('Thời gian kết thúc phải sau thời gian bắt đầu'); return; }
+
+    setFormError('');
     setSaving(true);
     try {
-      const res = await fetch('/api/events', {
+      // The organiser is taken from the login token on the server.
+      setResult(await eventJson<CreatedEvent>('/api/events', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, userId: user.id }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setResult(data);
-      } else {
-        alert(data.message || 'Lỗi khi tạo sự kiện');
-      }
+        body: JSON.stringify({ ...form, startDate, endDate }),
+      }));
     } catch (err) {
-      alert('Lỗi kết nối máy chủ');
+      if (needsLogin(err)) setLoginRequired(true);
+      else setFormError(errorMessage(err));
     }
     setSaving(false);
   };
+
+  const copySecret = async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.checkInSecret);
+      setSecretCopied(true);
+      setTimeout(() => setSecretCopied(false), 2000);
+    } catch {
+      setFormError('Không sao chép được, hãy chọn và sao chép mã thủ công.');
+    }
+  };
+
+  if (loginRequired || !hasAccount) return <LoginRequired next="/events/create" />;
 
   if (result) {
     return (
@@ -56,16 +88,27 @@ export default function CreateEventPage() {
               <span className="text-sm text-gray-500">Mã sự kiện:</span>
               <span className="text-sm font-mono font-bold text-purple-600 dark:text-purple-400">{result.eventCode}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-sm text-gray-500">Mã Check-in (Bảo mật):</span>
-              <span className="text-sm font-mono font-bold text-red-600 dark:text-red-400">{result.checkInSecret?.slice(0, 8)}...</span>
+            <div>
+              <span className="text-sm text-gray-500">Mã bảo mật check-in (cho nhân viên quét vé):</span>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="min-w-0 flex-1 break-all rounded-lg bg-white px-3 py-2 font-mono text-sm font-bold text-red-600 select-all dark:bg-zinc-900 dark:text-red-400">{result.checkInSecret}</code>
+                <button
+                  type="button"
+                  onClick={copySecret}
+                  aria-label="Sao chép mã bảo mật"
+                  className="shrink-0 rounded-lg bg-white p-2.5 transition hover:bg-gray-100 dark:bg-zinc-900 dark:hover:bg-zinc-700"
+                >
+                  {secretCopied ? <Check className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4 text-gray-500" />}
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 mb-8 text-left">
-            <p className="text-sm text-yellow-800 dark:text-yellow-300">
-              ⚠️ <strong>Lưu ý:</strong> Mã Check-in Bảo mật chỉ hiện một lần sau khi tạo. Hãy lưu lại để sử dụng khi quét vé tại cổng vào.
+          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4 mb-8 text-left">
+            <p className="text-sm text-blue-800 dark:text-blue-300">
+              💡 Gửi mã này cho nhân viên quét vé tại cổng. Bạn luôn xem lại được mã trong trang quản lý sự kiện, và có thể đổi mã mới nếu mã bị lộ.
             </p>
+            {formError && <p className="mt-2 text-sm text-red-600">{formError}</p>}
           </div>
 
           <div className="flex gap-3">
@@ -105,6 +148,7 @@ export default function CreateEventPage() {
                 type="text"
                 required
                 value={form.title}
+                maxLength={255}
                 onChange={e => setForm({ ...form, title: e.target.value })}
                 placeholder="Ví dụ: Hội Thảo Y Khoa 2026"
                 className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition dark:bg-zinc-800 text-sm"
@@ -116,6 +160,7 @@ export default function CreateEventPage() {
               <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1.5">Mô Tả</label>
               <textarea
                 value={form.description}
+                maxLength={5000}
                 onChange={e => setForm({ ...form, description: e.target.value })}
                 rows={3}
                 placeholder="Mô tả ngắn gọn về sự kiện..."
@@ -131,6 +176,7 @@ export default function CreateEventPage() {
               <input
                 type="text"
                 value={form.location}
+                maxLength={500}
                 onChange={e => setForm({ ...form, location: e.target.value })}
                 placeholder="Ví dụ: Khách sạn Rex, TP.HCM"
                 className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition dark:bg-zinc-800 text-sm"
@@ -141,7 +187,7 @@ export default function CreateEventPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1.5">
-                  <CalendarDays className="w-3.5 h-3.5 inline mr-1" />Bắt Đầu <span className="text-red-500">*</span>
+                  <CalendarDays className="w-3.5 h-3.5 inline mr-1" />Bắt Đầu (giờ Việt Nam) <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="datetime-local"
@@ -153,12 +199,13 @@ export default function CreateEventPage() {
               </div>
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1.5">
-                  <CalendarDays className="w-3.5 h-3.5 inline mr-1" />Kết Thúc <span className="text-red-500">*</span>
+                  <CalendarDays className="w-3.5 h-3.5 inline mr-1" />Kết Thúc (giờ Việt Nam) <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="datetime-local"
                   required
                   value={form.endDate}
+                  min={form.startDate || undefined}
                   onChange={e => setForm({ ...form, endDate: e.target.value })}
                   className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 focus:border-transparent outline-none transition dark:bg-zinc-800 text-sm"
                 />
@@ -173,6 +220,7 @@ export default function CreateEventPage() {
               <input
                 type="number"
                 min={0}
+                max={100000}
                 value={form.maxCapacity}
                 onChange={e => setForm({ ...form, maxCapacity: parseInt(e.target.value) || 0 })}
                 placeholder="0 = không giới hạn"
@@ -180,6 +228,10 @@ export default function CreateEventPage() {
               />
               <p className="text-xs text-gray-400 mt-1">Nhập 0 nếu không giới hạn số lượng tham dự.</p>
             </div>
+
+            {formError && (
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">{formError}</p>
+            )}
 
             {/* Submit */}
             <button

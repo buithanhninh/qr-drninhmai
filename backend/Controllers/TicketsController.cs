@@ -1,11 +1,16 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using QR.Backend.Data;
 using QR.Backend.Models;
+using QR.Backend.Services;
 
 namespace QR.Backend.Controllers
 {
     [ApiController]
+    [Authorize(Policy = EventAccess.ManagerPolicy)]
     [Route("api")]
     public class TicketsController : ControllerBase
     {
@@ -17,37 +22,75 @@ namespace QR.Backend.Controllers
         }
 
         // ── Request DTOs ──
-        public class IssueTicketRequest
+        public class IssueTicketRequest : IValidatableObject
         {
+            [Required(AllowEmptyStrings = false, ErrorMessage = "Vui lòng nhập tên người tham dự")]
+            [MaxLength(EventValidation.NameMax, ErrorMessage = "Tên người tham dự tối đa 255 ký tự")]
             public string? AttendeeName { get; set; }
+
+            [MaxLength(EventValidation.EmailMax, ErrorMessage = "Email tối đa 255 ký tự")]
             public string? AttendeeEmail { get; set; }
+
+            [MaxLength(EventValidation.PhoneMax, ErrorMessage = "Số điện thoại tối đa 20 ký tự")]
             public string? AttendeePhone { get; set; }
+
+            [MaxLength(EventValidation.OrganizationMax, ErrorMessage = "Đơn vị công tác tối đa 255 ký tự")]
             public string? Organization { get; set; }
+
             public string TicketType { get; set; } = "Standard";
+
+            public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+            {
+                if (!EventValidation.IsOptionalEmailValid(AttendeeEmail))
+                    yield return new ValidationResult($"Email không hợp lệ: {AttendeeEmail}", new[] { nameof(AttendeeEmail) });
+                if (!string.IsNullOrEmpty(TicketType) && !TicketTypes.Contains(TicketType))
+                    yield return new ValidationResult("Loại vé không hợp lệ (Standard, VIP, Speaker, Staff)", new[] { nameof(TicketType) });
+            }
         }
 
         public class IssueBatchRequest
         {
+            [MaxLength(1000, ErrorMessage = "Tối đa 1000 vé mỗi lần")]
             public List<IssueTicketRequest> Attendees { get; set; } = new();
         }
 
         // ── Helpers ──
-        private string GenerateTicketCode(string eventCode)
+        internal static readonly HashSet<string> TicketTypes = new() { "Standard", "VIP", "Speaker", "Staff" };
+
+        private Task<Event?> FindOwnedEvent(int eventId)
         {
-            var suffix = eventCode.Split('-').Last(); // e.g. "A3K"
-            var seq = Guid.NewGuid().ToString("N")[..5].ToUpper();
-            return $"TKT-{suffix}-{seq}";
+            var userId = User.GetManagerId();
+            return _context.Events.FirstOrDefaultAsync(e => e.Id == eventId && userId != null && e.OrganizerId == userId && e.Status != "Deleted");
+        }
+
+        private static Ticket BuildTicket(Event evt, IssueTicketRequest r)
+        {
+            var ticketCode = EventAccess.NewTicketCode(evt.EventCode);
+            return new Ticket
+            {
+                EventId = evt.Id,
+                TicketCode = ticketCode,
+                AttendeeName = EventValidation.Clean(r.AttendeeName),
+                AttendeeEmail = EventValidation.Clean(r.AttendeeEmail),
+                AttendeePhone = EventValidation.Clean(r.AttendeePhone),
+                Organization = EventValidation.Clean(r.Organization),
+                TicketType = TicketTypes.Contains(r.TicketType) ? r.TicketType : "Standard",
+                Status = "Active",
+                QRPayload = $"https://qr.drninhmai.io.vn/checkin/{ticketCode}",
+                IssuedAt = DateTime.UtcNow
+            };
         }
 
         // ── POST /api/events/{eventId}/tickets ──
-        [HttpPost("events/{eventId}/tickets")]
+        [HttpPost("events/{eventId:int}/tickets")]
         public async Task<IActionResult> IssueTicket(int eventId, [FromBody] IssueTicketRequest request)
         {
-            var evt = await _context.Events.FindAsync(eventId);
+            var evt = await FindOwnedEvent(eventId);
             if (evt == null)
                 return NotFound(new { message = "Không tìm thấy sự kiện" });
 
-            // Check capacity
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            await EventAccess.LockEventAsync(_context, evt.Id);
             if (evt.MaxCapacity > 0)
             {
                 var currentCount = await _context.Tickets
@@ -56,23 +99,10 @@ namespace QR.Backend.Controllers
                     return BadRequest(new { message = "Sự kiện đã đạt giới hạn sức chứa" });
             }
 
-            var ticketCode = GenerateTicketCode(evt.EventCode);
-            var ticket = new Ticket
-            {
-                EventId = eventId,
-                TicketCode = ticketCode,
-                AttendeeName = request.AttendeeName,
-                AttendeeEmail = request.AttendeeEmail,
-                AttendeePhone = request.AttendeePhone,
-                Organization = request.Organization,
-                TicketType = request.TicketType,
-                Status = "Active",
-                QRPayload = $"https://qr.drninhmai.io.vn/checkin/{ticketCode}",
-                IssuedAt = DateTime.UtcNow
-            };
-
+            var ticket = BuildTicket(evt, request);
             _context.Tickets.Add(ticket);
             await _context.SaveChangesAsync();
+            await tx.CommitAsync();
 
             return Ok(new
             {
@@ -87,19 +117,22 @@ namespace QR.Backend.Controllers
         }
 
         // ── POST /api/events/{eventId}/tickets/batch ──
-        [HttpPost("events/{eventId}/tickets/batch")]
+        [HttpPost("events/{eventId:int}/tickets/batch")]
         public async Task<IActionResult> IssueBatch(int eventId, [FromBody] IssueBatchRequest request)
         {
-            var evt = await _context.Events.FindAsync(eventId);
+            if (request.Attendees.Count == 0)
+                return BadRequest(new { message = "Danh sách khách mời trống" });
+            var evt = await FindOwnedEvent(eventId);
             if (evt == null)
                 return NotFound(new { message = "Không tìm thấy sự kiện" });
 
-            // Check capacity
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            await EventAccess.LockEventAsync(_context, evt.Id);
             if (evt.MaxCapacity > 0)
             {
                 var currentCount = await _context.Tickets
                     .CountAsync(t => t.EventId == eventId && t.Status != "Cancelled");
-                var remaining = evt.MaxCapacity - currentCount;
+                var remaining = Math.Max(0, evt.MaxCapacity - currentCount);
                 if (request.Attendees.Count > remaining)
                     return BadRequest(new { message = $"Chỉ còn {remaining} chỗ trống" });
             }
@@ -107,25 +140,13 @@ namespace QR.Backend.Controllers
             var tickets = new List<object>();
             foreach (var attendee in request.Attendees)
             {
-                var ticketCode = GenerateTicketCode(evt.EventCode);
-                var ticket = new Ticket
-                {
-                    EventId = eventId,
-                    TicketCode = ticketCode,
-                    AttendeeName = attendee.AttendeeName,
-                    AttendeeEmail = attendee.AttendeeEmail,
-                    AttendeePhone = attendee.AttendeePhone,
-                    Organization = attendee.Organization,
-                    TicketType = attendee.TicketType,
-                    Status = "Active",
-                    QRPayload = $"https://qr.drninhmai.io.vn/checkin/{ticketCode}",
-                    IssuedAt = DateTime.UtcNow
-                };
+                var ticket = BuildTicket(evt, attendee);
                 _context.Tickets.Add(ticket);
                 tickets.Add(new { ticket.TicketCode, ticket.AttendeeName, ticket.TicketType });
             }
 
             await _context.SaveChangesAsync();
+            await tx.CommitAsync();
 
             return Ok(new
             {
@@ -136,9 +157,12 @@ namespace QR.Backend.Controllers
         }
 
         // ── GET /api/events/{eventId}/tickets ──
-        [HttpGet("events/{eventId}/tickets")]
+        [HttpGet("events/{eventId:int}/tickets")]
         public async Task<IActionResult> GetTickets(int eventId)
         {
+            if (await FindOwnedEvent(eventId) == null)
+                return NotFound(new { message = "Không tìm thấy sự kiện" });
+
             var tickets = await _context.Tickets
                 .Where(t => t.EventId == eventId)
                 .OrderByDescending(t => t.IssuedAt)
@@ -154,7 +178,8 @@ namespace QR.Backend.Controllers
                     t.Status,
                     t.QRPayload,
                     t.IssuedAt,
-                    t.CheckedInAt
+                    t.CheckedInAt,
+                    t.EmailSentAt
                 })
                 .ToListAsync();
 
@@ -162,15 +187,16 @@ namespace QR.Backend.Controllers
         }
 
         // ── GET /api/tickets/{ticketCode} ── (Public: Digital Ticket Card)
+        // Whoever holds the code sees their ticket; the email is masked and no internal ids leak.
         [HttpGet("tickets/{ticketCode}")]
+        [AllowAnonymous]
+        [EnableRateLimiting("ticket-view")]
         public async Task<IActionResult> GetTicket(string ticketCode)
         {
             var ticket = await _context.Tickets
-                .Include(t => t.Event)
-                .Where(t => t.TicketCode == ticketCode)
+                .Where(t => t.TicketCode == ticketCode && t.Event.Status != "Deleted")
                 .Select(t => new
                 {
-                    t.Id,
                     t.TicketCode,
                     t.AttendeeName,
                     t.AttendeeEmail,
@@ -195,14 +221,27 @@ namespace QR.Backend.Controllers
             if (ticket == null)
                 return NotFound(new { message = "Không tìm thấy vé" });
 
-            return Ok(ticket);
+            return Ok(new
+            {
+                ticket.TicketCode,
+                ticket.AttendeeName,
+                AttendeeEmail = EventAccess.MaskEmail(ticket.AttendeeEmail),
+                ticket.TicketType,
+                ticket.Status,
+                ticket.QRPayload,
+                ticket.IssuedAt,
+                ticket.CheckedInAt,
+                ticket.Event
+            });
         }
 
         // ── DELETE /api/tickets/{id} ──
         [HttpDelete("tickets/{id:int}")]
         public async Task<IActionResult> CancelTicket(int id)
         {
-            var ticket = await _context.Tickets.FindAsync(id);
+            var userId = User.GetManagerId();
+            var ticket = await _context.Tickets
+                .FirstOrDefaultAsync(t => t.Id == id && userId != null && t.Event.OrganizerId == userId && t.Event.Status != "Deleted");
             if (ticket == null)
                 return NotFound(new { message = "Không tìm thấy vé" });
 

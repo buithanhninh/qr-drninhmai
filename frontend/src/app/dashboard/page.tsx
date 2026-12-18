@@ -1,75 +1,28 @@
 'use client';
-import { createElement, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import {
-  BarChart3, Check, Copy, CopyPlus, Download, ExternalLink, LayoutGrid, List, Pencil, Plus, QrCode,
-  Search, Trash2, X, Zap, Lock, ScanLine, CalendarClock, FolderOpen,
+  CalendarClock, Contact, Copy, Download, FolderOpen, LayoutGrid, List, Lock, Pencil, Plus, QrCode, ScanLine,
+  Search, Trash2, X, Check, Zap, Clock,
 } from 'lucide-react';
 import { QRThumb } from '@/components/QRThumb';
-import { QRPreview } from '@/components/QRPreview';
 import { GoogleSignIn } from '@/components/GoogleSignIn';
 import {
-  clearAccount, clearGuest, getAccountToken, getAccountUser, getAuthToken, getGuestToken, mergeGuestInto,
+  TOKEN_KEY, clearAccount, dismissGuestExpired, getAccountToken, getAuthToken, getGuestToken, mergeGuestInto, readStorage,
 } from '@/utils/session';
+import { useSession } from '@/utils/useSession';
+import { contentSummary, dynamicLink, projectPayload, projectTitle, typeLabel } from '@/utils/qrPayload';
+import { FeedbackProvider, useFeedback } from './Feedback';
+import { ProjectDetail } from './ProjectDetail';
 import {
-  contentFields, contentSummary, downloadName, dynamicLink, parseJsonObject, projectPayload, projectTitle,
-  typeIcon, typeLabel, type QRContent,
-} from '@/utils/qrPayload';
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-interface Project {
-  id: number;
-  name: string | null;
-  type: string;
-  shortCode: string;
-  isDynamic: boolean;
-  createdAt: string;
-  updatedAt: string | null;
-  content: QRContent;
-  design: any;
-  scans: number;
-  scans7d: number;
-  lastScanAt: string | null;
-}
+  Avatar, IconBtn, KindBadge, TypeBadge, cardBtn, fmtDate, fmtDateTime, selectClass, vcardIdentity,
+} from './parts';
+import {
+  LOGIN_PATH, api, fetchFullProject, isSessionExpired, toProject, type Project,
+} from './projects';
 
 type SortKey = 'newest' | 'oldest' | 'updated' | 'scans' | 'name';
 type KindFilter = 'all' | 'dynamic' | 'static';
-
-function toProject(raw: any): Project {
-  return {
-    id: raw.id,
-    name: raw.name ?? null,
-    type: String(raw.type || '').toUpperCase(),
-    shortCode: raw.shortCode,
-    isDynamic: !!raw.isDynamic,
-    createdAt: raw.createdAt,
-    updatedAt: raw.updatedAt ?? null,
-    content: parseJsonObject(raw.content),
-    design: parseJsonObject(raw.design),
-    scans: raw.scans ?? 0,
-    scans7d: raw.scans7d ?? 0,
-    lastScanAt: raw.lastScanAt ?? null,
-  };
-}
-
-const dateFmt = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const dateTimeFmt = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-const fmtDate = (iso: string | null) => (iso ? dateFmt.format(new Date(iso)) : '—');
-const fmtDateTime = (iso: string | null) => (iso ? dateTimeFmt.format(new Date(iso)) : '—');
-
-function relativeTime(iso: string | null): string {
-  if (!iso) return 'Chưa có';
-  const diff = Date.now() - new Date(iso).getTime();
-  const min = Math.round(diff / 60000);
-  if (min < 1) return 'Vừa xong';
-  if (min < 60) return `${min} phút trước`;
-  const h = Math.round(min / 60);
-  if (h < 24) return `${h} giờ trước`;
-  const d = Math.round(h / 24);
-  if (d < 30) return `${d} ngày trước`;
-  return fmtDate(iso);
-}
 
 const PREF_EVENT = 'qr-dashboard-pref';
 
@@ -106,24 +59,24 @@ function usePref<T extends string>(key: string, allowed: readonly T[], fallback:
 const VIEWS = ['grid', 'list'] as const;
 const SORTS = ['newest', 'oldest', 'updated', 'scans', 'name'] as const;
 
-async function api(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = getAuthToken();
-  return fetch(path, {
-    ...init,
-    headers: {
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init.headers || {}),
-    },
-  });
+export default function DashboardPage() {
+  return (
+    <FeedbackProvider>
+      <Dashboard />
+    </FeedbackProvider>
+  );
 }
 
-export default function Dashboard() {
+function Dashboard() {
+  const { toast, confirm } = useFeedback();
+  const session = useSession();
+  const isGuest = !session.user;
+  const guestExpired = isGuest && session.guest === 'expired';
+  const userName = session.user?.name ?? '';
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [isGuest, setIsGuest] = useState(false);
-  const [userName, setUserName] = useState('');
   const [mergedNotice, setMergedNotice] = useState<number | null>(null);
   // Bump to reload the project list.
   const [reloadKey, setReloadKey] = useState(0);
@@ -136,73 +89,60 @@ export default function Dashboard() {
   const [view, setView] = usePref<'grid' | 'list'>('qr_dashboard_view', VIEWS, 'grid');
 
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimer = useRef<number | undefined>(undefined);
-
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
-  }, []);
+  const [busyId, setBusyId] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-    const merged = sessionStorage.getItem('qr_merged');
-    if (merged) {
-      sessionStorage.removeItem('qr_merged');
-      setMergedNotice(Number(merged) || 0);
-    }
-    const open = Number(new URLSearchParams(window.location.search).get('open'));
-    if (open && reloadKey === 0) setSelectedId(open);
+      const merged = sessionStorage.getItem('qr_merged');
+      if (merged) {
+        sessionStorage.removeItem('qr_merged');
+        setMergedNotice(Number(merged) || 0);
+      }
+      const open = Number(new URLSearchParams(window.location.search).get('open'));
+      if (open && reloadKey === 0) setSelectedId(open);
 
-    const account = getAccountUser();
-    setIsGuest(!account);
-    setUserName(account?.name ?? '');
+      // A guest session left over from a failed merge: retry now that we are signed in.
+      const accountToken = getAccountToken();
+      if (accountToken && getGuestToken()) {
+        const moved = await mergeGuestInto(accountToken);
+        if (moved > 0) setMergedNotice(moved);
+      }
 
-    // A guest session left over from a failed merge: retry now that we are signed in.
-    const accountToken = getAccountToken();
-    if (accountToken && getGuestToken()) {
-      const merged = await mergeGuestInto(accountToken);
-      if (merged > 0) setMergedNotice(merged);
-    }
-
-    if (!getAuthToken()) {
-      // Nothing saved in this browser yet and not signed in: show the empty library.
-      setProjects([]);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      const res = await api('/api/qrcodes/mine');
-      if (res.status === 401) {
-        if (account) {
-          // Account session expired: sign in again (guest projects stay in this browser).
+      if (!getAuthToken()) {
+        if (readStorage(TOKEN_KEY)) {
+          // The signed-in session ran out while away: sign in again and come back here.
           clearAccount();
-          window.location.assign('/login?next=/dashboard');
+          window.location.replace(new URL(LOGIN_PATH, window.location.origin).href);
           return;
         }
-        clearGuest();
+        // Nothing saved in this browser (or the guest session expired: the notice explains it).
         setProjects([]);
+        setLoading(false);
         return;
       }
-      if (!res.ok) throw new Error(String(res.status));
-      const data = await res.json();
-      if (cancelled) return;
-      setProjects(Array.isArray(data) ? data.map(toProject) : []);
-      setLoadError(false);
-    } catch (err) {
-      console.error('Lỗi khi tải dữ liệu:', err);
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
+
+      try {
+        const res = await api('/api/qrcodes/mine');
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        if (cancelled) return;
+        setProjects(Array.isArray(data) ? data.map(raw => toProject(raw)) : []);
+        setLoadError(false);
+      } catch (err) {
+        if (cancelled) return;
+        if (isSessionExpired(err)) setProjects([]);
+        else {
+          console.error('Lỗi khi tải dữ liệu:', err);
+          setLoadError(true);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
     void load();
     return () => { cancelled = true; };
   }, [reloadKey]);
-
 
   const typesInUse = useMemo(() => {
     const counts = new Map<string, number>();
@@ -244,205 +184,255 @@ export default function Dashboard() {
   const selected = projects.find(p => p.id === selectedId) ?? null;
   const filtersActive = query !== '' || activeType !== 'all' || kind !== 'all';
 
-  const updateProject = (updated: Partial<Project> & { id: number }) =>
-    setProjects(list => list.map(p => (p.id === updated.id ? { ...p, ...updated } : p)));
+  // One request per project even when the dialog and an action ask at the same time.
+  const fullRequests = useRef(new Map<number, Promise<Project>>());
+  const ensureFull = useCallback((p: Project): Promise<Project> => {
+    if (!p.partial) return Promise.resolve(p);
+    let pending = fullRequests.current.get(p.id);
+    if (!pending) {
+      pending = fetchFullProject(p)
+        .then(full => {
+          setProjects(list => list.map(x => (x.id === full.id ? { ...full, scans: x.scans, scans7d: x.scans7d, lastScanAt: x.lastScanAt } : x)));
+          return full;
+        })
+        .finally(() => fullRequests.current.delete(p.id));
+      fullRequests.current.set(p.id, pending);
+    }
+    return pending;
+  }, []);
+
+  /** Runs an action, reporting failures as a toast (a 401 is already handled by api()). */
+  const attempt = async <T,>(action: () => Promise<T>, failMessage: string): Promise<T | null> => {
+    try {
+      return await action();
+    } catch (err) {
+      if (!isSessionExpired(err)) toast(failMessage, 'error');
+      return null;
+    }
+  };
 
   const handleRename = async (p: Project, name: string) => {
-    const res = await api(`/api/qrcodes/${p.id}`, { method: 'PUT', body: JSON.stringify({ name }) });
-    if (!res.ok) {
-      showToast('Không đổi tên được, vui lòng thử lại.');
-      return false;
-    }
-    const data = await res.json();
-    updateProject({ id: p.id, name: data.name ?? null, updatedAt: data.updatedAt ?? p.updatedAt });
-    showToast('Đã đổi tên dự án.');
+    const data = await attempt(async () => {
+      const res = await api(`/api/qrcodes/${p.id}`, { method: 'PUT', body: JSON.stringify({ name }) });
+      if (!res.ok) throw new Error(String(res.status));
+      return res.json();
+    }, 'Không đổi tên được, vui lòng thử lại.');
+    if (!data) return false;
+    setProjects(list => list.map(x => (x.id === p.id ? { ...x, name: data.name ?? null, updatedAt: data.updatedAt ?? x.updatedAt } : x)));
+    toast('Đã đổi tên dự án.');
     return true;
   };
 
   const handleDuplicate = async (p: Project) => {
-    const name = `${projectTitle(p)} (bản sao)`;
-    const res = await api('/api/qrcodes', {
-      method: 'POST',
-      body: JSON.stringify({ isDynamic: p.isDynamic, type: p.type, content: { ...p.content, qrName: name }, design: p.design, name }),
-    });
-    if (!res.ok) {
-      showToast('Không nhân bản được, vui lòng thử lại.');
-      return;
-    }
+    if (busyId !== null) return;
+    setBusyId(p.id);
+    const data = await attempt(async () => {
+      // The list leaves out large images: copy from the complete project.
+      const source = await ensureFull(p);
+      const name = `${projectTitle(source)} (bản sao)`;
+      const res = await api('/api/qrcodes', {
+        method: 'POST',
+        body: JSON.stringify({ isDynamic: source.isDynamic, type: source.type, content: { ...source.content, qrName: name }, design: source.design, name }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json().catch(() => ({}))) as { id?: number };
+    }, 'Không nhân bản được, vui lòng thử lại.');
+    setBusyId(null);
+    if (!data) return;
     reload();
-    const data = await res.json().catch(() => null);
-    if (data?.id) setSelectedId(data.id);
-    showToast(p.isDynamic ? 'Đã nhân bản, bản sao có link động mới.' : 'Đã nhân bản dự án.');
+    if (data.id) setSelectedId(data.id);
+    toast(p.isDynamic ? 'Đã nhân bản, bản sao có link động mới.' : 'Đã nhân bản dự án.');
   };
 
   const handleDelete = async (p: Project) => {
-    if (!confirm(`Xoá dự án "${projectTitle(p)}"?${p.isDynamic ? '\nMã động đã in sẽ ngừng hoạt động.' : ''}`)) return;
-    const res = await api(`/api/qrcodes/${p.id}`, { method: 'DELETE' });
-    if (res.status === 401) {
-      alert('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
-      window.location.assign('/login?next=/dashboard');
-      return;
-    }
-    if (!res.ok) {
-      showToast('Có lỗi xảy ra khi xoá.');
-      return;
-    }
+    const ok = await confirm({
+      title: `Xoá dự án "${projectTitle(p)}"?`,
+      message: p.isDynamic ? 'Mã động đã in sẽ ngừng hoạt động. Không thể hoàn tác.' : 'Dự án sẽ bị xoá khỏi danh sách. Mã tĩnh đã in vẫn quét được.',
+      confirmLabel: 'Xoá dự án',
+      danger: true,
+    });
+    if (!ok) return;
+    const done = await attempt(async () => {
+      const res = await api(`/api/qrcodes/${p.id}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(String(res.status));
+      return true;
+    }, 'Có lỗi xảy ra khi xoá, vui lòng thử lại.');
+    if (!done) return;
     setProjects(list => list.filter(x => x.id !== p.id));
-    if (selectedId === p.id) setSelectedId(null);
-    showToast('Đã xoá dự án.');
+    setSelectedId(id => (id === p.id ? null : id));
+    toast('Đã xoá dự án.');
   };
 
   const handleCopy = async (text: string, message = 'Đã sao chép.') => {
     try {
       await navigator.clipboard.writeText(text);
-      showToast(message);
+      toast(message);
     } catch {
-      prompt('Sao chép nội dung:', text);
+      await confirm({
+        title: 'Sao chép thủ công',
+        message: 'Trình duyệt không cho phép sao chép tự động. Hãy chọn và sao chép nội dung bên dưới.',
+        text,
+        confirmLabel: 'Xong',
+        cancelLabel: null,
+      });
     }
   };
 
+  const copyProject = async (p: Project) => {
+    if (p.isDynamic) return handleCopy(dynamicLink(p.shortCode), 'Đã sao chép link động.');
+    const full = await attempt(() => ensureFull(p), 'Không tải được nội dung mã, vui lòng thử lại.');
+    if (full) await handleCopy(projectPayload(full), 'Đã sao chép nội dung mã.');
+  };
+
+  // The editor loads the complete project itself (GET /api/qrcodes/mine/{id}).
   const edit = (p: Project) => { window.location.assign(`/?edit=${p.id}`); };
 
+  const resetFilters = () => { setQuery(''); setTypeFilter('all'); setKind('all'); };
+
   return (
-    <div data-page-shell className="app-page-shell py-8 md:py-10">
+    <div data-page-shell className="app-page-shell overflow-x-clip py-6 md:py-10">
       {/* Header */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-[var(--foreground)]">Dự án của tôi</h1>
+        <div className="min-w-0">
+          <h1 className="text-2xl font-extrabold text-[var(--foreground)] md:text-3xl">Dự án của tôi</h1>
           <p className="mt-1.5 text-sm text-[var(--muted)]">
             {isGuest
               ? 'Xem lại, tải xuống và chỉnh sửa các mã QR bạn đã tạo trên trình duyệt này.'
               : `Xin chào${userName ? ` ${userName}` : ''}, toàn bộ mã QR bạn đã tạo ở đây.`}
           </p>
         </div>
-        <Link href="/" className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:opacity-90">
+        <Link href="/" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white shadow-md transition hover:opacity-90">
           <Plus className="h-4 w-4" /> Tạo mã mới
         </Link>
       </div>
 
       {mergedNotice !== null && (
-        <div className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <Check className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>Đăng nhập thành công{mergedNotice > 0 ? `, đã chuyển ${mergedNotice} dự án tạo khi chưa đăng nhập vào tài khoản của bạn.` : '.'}</span>
-          <button onClick={() => setMergedNotice(null)} className="ml-auto" aria-label="Đóng"><X className="h-4 w-4" /></button>
+        <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 py-2 pl-4 pr-1 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+          <Check className="mt-3 h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 py-2">Đăng nhập thành công{mergedNotice > 0 ? `, đã chuyển ${mergedNotice} dự án tạo khi chưa đăng nhập vào tài khoản của bạn.` : '.'}</span>
+          <button type="button" onClick={() => setMergedNotice(null)} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full" aria-label="Đóng thông báo"><X className="h-4 w-4" /></button>
         </div>
       )}
 
-      {isGuest && !loading && (
-        <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-[var(--border)]/60 bg-[var(--accent-light)]/60 p-5 md:flex-row md:items-center md:justify-between">
-          <div className="text-sm text-[var(--foreground)]">
-            <p className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4 text-[var(--accent)]" /> Bạn đang dùng mà không cần đăng nhập</p>
-            <p className="mt-1 text-[var(--muted)]">Dự án được lưu trên trình duyệt này. Đăng nhập Google (1 chạm) để giữ an toàn và xem trên mọi thiết bị, các dự án hiện có sẽ tự chuyển sang tài khoản.</p>
-          </div>
-          <div className="shrink-0 md:w-[320px]">
-            <GoogleSignIn onDone={merged => {
-              sessionStorage.setItem('qr_merged', String(merged));
-              window.location.reload();
-            }} />
-          </div>
-        </div>
-      )}
-
-      {/* Overview */}
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile icon={<FolderOpen className="h-4 w-4" />} label="Dự án" value={totals.count} />
-        <StatTile icon={<Zap className="h-4 w-4" />} label="Mã động" value={totals.dynamic} />
-        <StatTile icon={<ScanLine className="h-4 w-4" />} label="Tổng lượt quét" value={totals.scans} />
-        <StatTile icon={<CalendarClock className="h-4 w-4" />} label="Quét 7 ngày qua" value={totals.scans7d} />
-      </div>
-
-      {/* Toolbar */}
-      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
-        <label className="relative flex-1">
-          <span className="sr-only">Tìm dự án</span>
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
-          <input
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Tìm theo tên, link, nội dung, mã rút gọn..."
-            className="w-full rounded-xl border border-[var(--border)] bg-white py-2.5 pl-10 pr-3 text-sm text-[var(--foreground)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 dark:bg-[var(--surface)]"
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          <select value={activeType} onChange={e => setTypeFilter(e.target.value)} aria-label="Lọc theo loại" className={selectClass}>
-            <option value="all">Tất cả loại</option>
-            {typesInUse.map(([t, n]) => <option key={t} value={t}>{typeLabel(t)} ({n})</option>)}
-          </select>
-          <div className="inline-flex rounded-xl border border-[var(--border)] bg-white p-0.5 dark:bg-[var(--surface)]" role="group" aria-label="Lọc tĩnh/động">
-            {([['all', 'Tất cả'], ['dynamic', 'Động'], ['static', 'Tĩnh']] as const).map(([k, label]) => (
-              <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k}
-                className={`rounded-[10px] px-3 py-1.5 text-[13px] font-medium transition ${kind === k ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <select value={sort} onChange={e => { setSort(e.target.value as SortKey); }} aria-label="Sắp xếp" className={selectClass}>
-            <option value="newest">Mới tạo nhất</option>
-            <option value="updated">Mới sửa nhất</option>
-            <option value="oldest">Cũ nhất</option>
-            <option value="scans">Nhiều lượt quét</option>
-            <option value="name">Tên A → Z</option>
-          </select>
-          <div className="inline-flex rounded-xl border border-[var(--border)] bg-white p-0.5 dark:bg-[var(--surface)]" role="group" aria-label="Kiểu hiển thị">
-            {([['grid', LayoutGrid, 'Dạng lưới'], ['list', List, 'Dạng danh sách']] as const).map(([v, Icon, label]) => (
-              <button key={v} onClick={() => { setView(v); }} aria-pressed={view === v} title={label} aria-label={label}
-                className={`rounded-[10px] p-1.5 transition ${view === v ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}>
-                <Icon className="h-4 w-4" />
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Content */}
-      {loading ? (
-        <div className={view === 'grid' ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-2'}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-36 animate-pulse rounded-2xl border border-[var(--border)]/40 bg-[var(--surface)]" />
-          ))}
-        </div>
-      ) : loadError ? (
-        <EmptyState title="Không tải được dự án" text="Kiểm tra kết nối mạng rồi thử lại.">
-          <button onClick={() => { setLoading(true); reload(); }} className="rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-white">Thử lại</button>
-        </EmptyState>
-      ) : projects.length === 0 ? (
-        <EmptyState title="Chưa có dự án nào" text="Mỗi mã QR bạn tạo sẽ tự động được lưu tại đây, kể cả khi chưa đăng nhập.">
-          <Link href="/" className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Tạo mã QR đầu tiên</Link>
-        </EmptyState>
-      ) : visible.length === 0 ? (
-        <EmptyState title="Không có dự án phù hợp" text="Thử từ khoá khác hoặc bỏ bộ lọc.">
-          {filtersActive && (
-            <button onClick={() => { setQuery(''); setTypeFilter('all'); setKind('all'); }} className="rounded-full border border-[var(--border)] px-5 py-2 text-sm font-semibold text-[var(--foreground)]">Xoá bộ lọc</button>
-          )}
-        </EmptyState>
-      ) : view === 'grid' ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map(p => (
-            <ProjectCard key={p.id} p={p} onOpen={() => setSelectedId(p.id)} onEdit={() => edit(p)}
-              onCopy={() => handleCopy(p.isDynamic ? dynamicLink(p.shortCode) : projectPayload(p), p.isDynamic ? 'Đã sao chép link động.' : 'Đã sao chép nội dung mã.')} />
-          ))}
-        </div>
+      {guestExpired ? (
+        <GuestExpiredNotice onContinue={() => { dismissGuestExpired(); setProjects([]); }} />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[var(--border)]/50 bg-white dark:bg-[var(--surface)]">
-          <div className="hidden grid-cols-[minmax(0,1fr)_110px_90px_120px_150px] gap-4 border-b border-[var(--border)]/50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--muted)] md:grid">
-            <span>Dự án</span><span>Định dạng</span><span className="text-right">Lượt quét</span><span>Ngày tạo</span><span className="text-right">Thao tác</span>
+        <>
+          {isGuest && !loading && (
+            <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-[var(--border)]/60 bg-[var(--accent-light)]/60 p-4 md:flex-row md:items-center md:justify-between md:p-5">
+              <div className="min-w-0 text-sm text-[var(--foreground)]">
+                <p className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4 shrink-0 text-[var(--accent)]" /> Bạn đang dùng mà không cần đăng nhập</p>
+                <p className="mt-1 text-[var(--muted)]">Dự án được lưu trên trình duyệt này. Đăng nhập Google (1 chạm) để giữ an toàn và xem trên mọi thiết bị, các dự án hiện có sẽ tự chuyển sang tài khoản.</p>
+              </div>
+              <div className="min-w-0 shrink-0 md:w-[320px]">
+                <GoogleSignIn onDone={afterGoogleSignIn} />
+              </div>
+            </div>
+          )}
+
+          {/* Overview */}
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile icon={<FolderOpen className="h-4 w-4" />} label="Dự án" value={totals.count} />
+            <StatTile icon={<Zap className="h-4 w-4" />} label="Mã động" value={totals.dynamic} />
+            <StatTile icon={<ScanLine className="h-4 w-4" />} label="Tổng lượt quét" value={totals.scans} />
+            <StatTile icon={<CalendarClock className="h-4 w-4" />} label="Quét 7 ngày qua" value={totals.scans7d} />
           </div>
-          <ul className="divide-y divide-[var(--border)]/40">
-            {visible.map(p => (
-              <ProjectRow key={p.id} p={p} onOpen={() => setSelectedId(p.id)} onEdit={() => edit(p)} onDelete={() => handleDelete(p)} />
-            ))}
-          </ul>
-        </div>
+
+          {/* Toolbar: stays under the site header while scrolling */}
+          <div className="sticky top-16 z-30 -mx-[var(--page-shell-padding)] mb-5 border-b border-[var(--border)]/40 bg-[var(--background)]/95 px-[var(--page-shell-padding)] py-2.5 backdrop-blur-md lg:flex lg:items-center lg:gap-3">
+            <label className="relative block lg:flex-1">
+              <span className="sr-only">Tìm dự án</span>
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+              <input
+                type="search"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Tìm theo tên, link, nội dung, mã rút gọn..."
+                className="min-h-11 w-full rounded-xl border border-[var(--border)] bg-white py-2 pl-10 pr-3 text-base text-[var(--foreground)] outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 md:min-h-10 md:text-sm dark:bg-[var(--surface)]"
+              />
+            </label>
+            <div className="-mx-1 mt-2 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:mt-0 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden">
+              <select value={activeType} onChange={e => setTypeFilter(e.target.value)} aria-label="Lọc theo loại" className={`${selectClass} shrink-0`}>
+                <option value="all">Tất cả loại</option>
+                {typesInUse.map(([t, n]) => <option key={t} value={t}>{typeLabel(t)} ({n})</option>)}
+              </select>
+              <div className="inline-flex shrink-0 rounded-xl border border-[var(--border)] bg-white p-0.5 dark:bg-[var(--surface)]" role="group" aria-label="Lọc tĩnh/động">
+                {([['all', 'Tất cả'], ['dynamic', 'Động'], ['static', 'Tĩnh']] as const).map(([k, label]) => (
+                  <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
+                    className={`min-h-11 rounded-[10px] px-3 text-[13px] font-medium transition md:min-h-8 ${kind === k ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <select value={sort} onChange={e => { setSort(e.target.value as SortKey); }} aria-label="Sắp xếp" className={`${selectClass} shrink-0`}>
+                <option value="newest">Mới tạo nhất</option>
+                <option value="updated">Mới sửa nhất</option>
+                <option value="oldest">Cũ nhất</option>
+                <option value="scans">Nhiều lượt quét</option>
+                <option value="name">Tên A → Z</option>
+              </select>
+              <div className="inline-flex shrink-0 rounded-xl border border-[var(--border)] bg-white p-0.5 dark:bg-[var(--surface)]" role="group" aria-label="Kiểu hiển thị">
+                {([['grid', LayoutGrid, 'Dạng lưới'], ['list', List, 'Dạng danh sách']] as const).map(([v, Icon, label]) => (
+                  <button key={v} type="button" onClick={() => { setView(v); }} aria-pressed={view === v} title={label} aria-label={label}
+                    className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] transition md:min-h-8 md:min-w-8 ${view === v ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}>
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Content */}
+          {loading ? (
+            <div role="status" aria-label="Đang tải dự án" className={view === 'grid' ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-2'}>
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="h-36 animate-pulse rounded-2xl border border-[var(--border)]/40 bg-[var(--surface)]" />
+              ))}
+            </div>
+          ) : loadError ? (
+            <EmptyState title="Không tải được dự án" text="Kiểm tra kết nối mạng rồi thử lại.">
+              <button type="button" onClick={() => { setLoading(true); reload(); }} className="min-h-11 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white">Thử lại</button>
+            </EmptyState>
+          ) : projects.length === 0 ? (
+            <EmptyState title="Chưa có dự án nào" text="Mỗi mã QR bạn tạo sẽ tự động được lưu tại đây, kể cả khi chưa đăng nhập.">
+              <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-semibold text-white"><Plus className="h-4 w-4" /> Tạo mã QR đầu tiên</Link>
+            </EmptyState>
+          ) : visible.length === 0 ? (
+            <EmptyState title="Không có dự án phù hợp" text="Thử từ khoá khác hoặc bỏ bộ lọc.">
+              {filtersActive && (
+                <button type="button" onClick={resetFilters} className="min-h-11 rounded-full border border-[var(--border)] px-5 text-sm font-semibold text-[var(--foreground)]">Xoá bộ lọc</button>
+              )}
+            </EmptyState>
+          ) : view === 'grid' ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {visible.map(p => (
+                <ProjectCard key={p.id} p={p} onOpen={() => setSelectedId(p.id)} onEdit={() => edit(p)} onCopy={() => copyProject(p)} />
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-[var(--border)]/50 bg-white dark:bg-[var(--surface)]">
+              <div className="hidden grid-cols-[minmax(0,1fr)_110px_90px_120px_150px] gap-4 border-b border-[var(--border)]/50 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-[var(--muted)] md:grid">
+                <span>Dự án</span><span>Định dạng</span><span className="text-right">Lượt quét</span><span>Ngày tạo</span><span className="text-right">Thao tác</span>
+              </div>
+              <ul className="divide-y divide-[var(--border)]/40">
+                {visible.map(p => (
+                  <ProjectRow key={p.id} p={p} onOpen={() => setSelectedId(p.id)} onEdit={() => edit(p)} onDelete={() => handleDelete(p)} />
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {!loading && projects.length > 0 && (
+            <p className="mt-4 text-center text-xs text-[var(--muted)]">Hiển thị {visible.length}/{projects.length} dự án</p>
+          )}
+        </>
       )}
 
-      {!loading && projects.length > 0 && (
-        <p className="mt-4 text-center text-xs text-[var(--muted)]">Hiển thị {visible.length}/{projects.length} dự án</p>
-      )}
-
-      {selected && (
+      {selected && !guestExpired && (
         <ProjectDetail
           key={selected.id}
           p={selected}
+          loadFull={ensureFull}
           onClose={() => setSelectedId(null)}
           onEdit={() => edit(selected)}
           onRename={name => handleRename(selected, name)}
@@ -451,22 +441,48 @@ export default function Dashboard() {
           onCopy={handleCopy}
         />
       )}
-
-      {toast && (
-        <div role="status" className="fixed bottom-24 left-1/2 z-[80] -translate-x-1/2 rounded-full bg-[var(--foreground)] px-4 py-2 text-sm font-medium text-[var(--background)] shadow-lg md:bottom-8">
-          {toast}
-        </div>
-      )}
     </div>
   );
 }
 
-const selectClass = 'rounded-xl border border-[var(--border)] bg-white px-3 py-2 text-[13px] font-medium text-[var(--foreground)] outline-none focus:border-[var(--accent)] dark:bg-[var(--surface)]';
+function afterGoogleSignIn(merged: number) {
+  try {
+    sessionStorage.setItem('qr_merged', String(merged));
+  } catch {
+    /* banner only */
+  }
+  window.location.reload();
+}
+
+/** Shown instead of an empty list when this browser's guest session stopped working. */
+function GuestExpiredNotice({ onContinue }: { onContinue: () => void }) {
+  return (
+    <section aria-labelledby="guest-expired-title" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100 md:p-6">
+      <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <h2 id="guest-expired-title" className="flex items-center gap-2 text-base font-semibold">
+            <Clock className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" /> Phiên khách đã hết hạn
+          </h2>
+          <p className="mt-1.5 max-w-xl text-sm text-amber-900/80 dark:text-amber-100/80">
+            Trình duyệt này không còn mở được các dự án đã tạo khi chưa đăng nhập. Các mã QR đã in vẫn hoạt động bình thường.
+            Đăng nhập Google để lưu và quản lý mã QR an toàn trên mọi thiết bị.
+          </p>
+        </div>
+        <div className="flex min-w-0 flex-col gap-2 md:w-[320px] md:shrink-0">
+          <GoogleSignIn onDone={afterGoogleSignIn} text="signin_with" />
+          <button type="button" onClick={onContinue} className="min-h-11 rounded-xl text-sm font-semibold text-amber-900 underline-offset-4 hover:underline dark:text-amber-100">
+            Tiếp tục không đăng nhập
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function StatTile({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
   return (
-    <div className="rounded-2xl border border-[var(--border)]/50 bg-white p-4 dark:bg-[var(--surface)]">
-      <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]"><span className="text-[var(--accent)]">{icon}</span>{label}</p>
+    <div className="min-w-0 rounded-2xl border border-[var(--border)]/50 bg-white p-3.5 dark:bg-[var(--surface)] md:p-4">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--muted)]"><span className="text-[var(--accent)]">{icon}</span><span className="truncate">{label}</span></p>
       <p className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--foreground)]">{value.toLocaleString('vi-VN')}</p>
     </div>
   );
@@ -483,41 +499,47 @@ function EmptyState({ title, text, children }: { title: string; text: string; ch
   );
 }
 
-function KindBadge({ dynamic }: { dynamic: boolean }) {
-  return dynamic ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--indigo)]/10 px-2 py-0.5 text-[11px] font-semibold text-[var(--indigo)]">
-      <Zap className="h-3 w-3" /> Động
-    </span>
-  ) : (
-    <span className="inline-flex items-center rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] font-semibold text-[var(--muted)]">Tĩnh</span>
-  );
-}
-
-function TypeBadge({ type }: { type: string }) {
-  const icon = typeIcon(type);
+/** vCard identity line under the title: avatar (when the list carries it) with name/company. */
+function VCardLine({ p, size }: { p: Project; size: number }) {
+  const id = vcardIdentity(p.content);
+  const title = projectTitle(p);
+  // The title is usually the person's name already: show who they work for instead.
+  const line = [id.name !== title ? id.name : '', id.role].filter(Boolean).join(' · ') || contentSummary(p.type, p.content);
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-light)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent)]">
-      {icon && createElement(icon, { className: 'h-3 w-3' })} {typeLabel(type)}
+    <span className="mt-1 flex min-w-0 items-center gap-2 text-[12.5px] text-[var(--muted)]">
+      <Avatar src={id.avatar} initials={id.initials} size={size} />
+      <span className="min-w-0 truncate">{line}</span>
     </span>
   );
 }
 
 function ProjectCard({ p, onOpen, onEdit, onCopy }: { p: Project; onOpen: () => void; onEdit: () => void; onCopy: () => void }) {
   const title = projectTitle(p);
+  const isVCard = p.type === 'VCARD';
   return (
-    <article className="group flex flex-col rounded-2xl border border-[var(--border)]/50 bg-white p-4 transition hover:border-[var(--accent)]/40 hover:shadow-lg dark:bg-[var(--surface)]">
-      <button onClick={onOpen} className="flex gap-4 text-left" aria-label={`Xem chi tiết ${title}`}>
-        <div className="rounded-xl border border-[var(--border)]/40 bg-white p-1.5">
+    <article className="group flex min-w-0 flex-col rounded-2xl border border-[var(--border)]/50 bg-white p-4 transition hover:border-[var(--accent)]/40 hover:shadow-lg dark:bg-[var(--surface)]">
+      <button type="button" onClick={onOpen} className="flex min-w-0 gap-4 text-left" aria-label={`Xem chi tiết ${title}`}>
+        <div className="shrink-0 rounded-xl border border-[var(--border)]/40 bg-white p-1.5">
           <QRThumb data={projectPayload(p)} design={p.design} size={84} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center gap-1.5"><TypeBadge type={p.type} /><KindBadge dynamic={p.isDynamic} /></div>
           <h3 className="truncate text-[15px] font-semibold text-[var(--foreground)] group-hover:text-[var(--accent)]" title={title}>{title}</h3>
-          <p className="mt-0.5 line-clamp-2 break-all text-[12.5px] text-[var(--muted)]">{contentSummary(p.type, p.content)}</p>
+          {isVCard ? (
+            <VCardLine p={p} size={22} />
+          ) : (
+            <p className="mt-0.5 line-clamp-2 break-all text-[12.5px] text-[var(--muted)]">{contentSummary(p.type, p.content)}</p>
+          )}
         </div>
       </button>
-      <div className="mt-4 flex items-center justify-between border-t border-[var(--border)]/40 pt-3 text-[12px] text-[var(--muted)]">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border)]/40 pt-3 text-[12px] text-[var(--muted)]">
         <span title={`Tạo lúc ${fmtDateTime(p.createdAt)}`}>{fmtDate(p.createdAt)}</span>
+        {isVCard && p.isDynamic && p.shortCode ? (
+          <a href={`/vcard/${encodeURIComponent(p.shortCode)}`} target="_blank" rel="noopener noreferrer"
+            className="-my-3 inline-flex min-h-11 items-center gap-1 font-semibold text-[var(--accent)] hover:underline md:my-0 md:min-h-0">
+            <Contact className="h-3.5 w-3.5" /> Xem danh thiếp
+          </a>
+        ) : null}
         {p.isDynamic ? (
           <span className="font-medium text-[var(--foreground)]"><span className="tabular-nums">{p.scans.toLocaleString('vi-VN')}</span> lượt quét</span>
         ) : (
@@ -525,381 +547,37 @@ function ProjectCard({ p, onOpen, onEdit, onCopy }: { p: Project; onOpen: () => 
         )}
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <button onClick={onOpen} className={cardBtn}><Download className="h-3.5 w-3.5" /> Tải về</button>
-        <button onClick={onEdit} className={cardBtn}><Pencil className="h-3.5 w-3.5" /> Sửa</button>
-        <button onClick={onCopy} className={cardBtn}><Copy className="h-3.5 w-3.5" /> {p.isDynamic ? 'Link' : 'Sao chép'}</button>
+        <button type="button" onClick={onOpen} className={cardBtn}><Download className="h-3.5 w-3.5 shrink-0" /> Tải về</button>
+        <button type="button" onClick={onEdit} className={cardBtn}><Pencil className="h-3.5 w-3.5 shrink-0" /> Sửa</button>
+        <button type="button" onClick={onCopy} className={cardBtn}><Copy className="h-3.5 w-3.5 shrink-0" /> {p.isDynamic ? 'Link' : 'Sao chép'}</button>
       </div>
     </article>
   );
 }
 
-const cardBtn = 'inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--surface)] px-2 py-2 text-[12.5px] font-semibold text-[var(--foreground)] transition hover:bg-[var(--accent-light)] hover:text-[var(--accent)] dark:bg-black/20';
-
 function ProjectRow({ p, onOpen, onEdit, onDelete }: { p: Project; onOpen: () => void; onEdit: () => void; onDelete: () => void }) {
   const title = projectTitle(p);
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 transition hover:bg-[var(--surface)]/60 md:grid-cols-[minmax(0,1fr)_110px_90px_120px_150px] md:gap-4">
-      <button onClick={onOpen} className="flex min-w-0 items-center gap-3 text-left">
-        <QRThumb data={projectPayload(p)} design={p.design} size={44} />
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 transition hover:bg-[var(--surface)]/60 md:grid-cols-[minmax(0,1fr)_110px_90px_120px_150px] md:gap-4 md:px-4 md:py-3">
+      <button type="button" onClick={onOpen} className="flex min-h-11 min-w-0 items-center gap-3 text-left">
+        <span className="shrink-0"><QRThumb data={projectPayload(p)} design={p.design} size={44} /></span>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[var(--foreground)]" title={title}>{title}</p>
-          <p className="truncate text-xs text-[var(--muted)]"><span className="md:hidden">{typeLabel(p.type)} · </span>{contentSummary(p.type, p.content)}</p>
+          {p.type === 'VCARD' ? (
+            <VCardLine p={p} size={18} />
+          ) : (
+            <p className="truncate text-xs text-[var(--muted)]"><span className="md:hidden">{typeLabel(p.type)} · </span>{contentSummary(p.type, p.content)}</p>
+          )}
         </div>
       </button>
       <span className="hidden md:block"><KindBadge dynamic={p.isDynamic} /></span>
       <span className="hidden text-right text-sm font-semibold tabular-nums text-[var(--foreground)] md:block">{p.isDynamic ? p.scans.toLocaleString('vi-VN') : '—'}</span>
       <span className="hidden text-sm text-[var(--muted)] md:block">{fmtDate(p.createdAt)}</span>
-      <div className="flex justify-end gap-1">
+      <div className="flex justify-end">
         <IconBtn label="Xem & tải về" onClick={onOpen}><Download className="h-4 w-4" /></IconBtn>
         <IconBtn label="Sửa" onClick={onEdit}><Pencil className="h-4 w-4" /></IconBtn>
         <IconBtn label="Xoá" onClick={onDelete} danger><Trash2 className="h-4 w-4" /></IconBtn>
       </div>
     </li>
-  );
-}
-
-function IconBtn({ label, onClick, children, danger }: { label: string; onClick: () => void; children: React.ReactNode; danger?: boolean }) {
-  return (
-    <button onClick={onClick} title={label} aria-label={label}
-      className={`rounded-lg p-2 transition ${danger ? 'text-[var(--muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40' : 'text-[var(--muted)] hover:bg-[var(--accent-light)] hover:text-[var(--accent)]'}`}>
-      {children}
-    </button>
-  );
-}
-
-/* ───────────────────────── Detail ───────────────────────── */
-
-interface Stats {
-  total: number;
-  last7: number;
-  last30: number;
-  lastScanAt: string | null;
-  firstScanAt: string | null;
-  days: number;
-  daily: { date: string; count: number }[];
-  devices: { name: string; count: number }[];
-  os: { name: string; count: number }[];
-  browsers: { name: string; count: number }[];
-  countries: { name: string; count: number }[];
-  recent: { timestamp: string; device: string; os: string; browser: string; country: string | null }[];
-}
-
-function ProjectDetail({ p, onClose, onEdit, onRename, onDuplicate, onDelete, onCopy }: {
-  p: Project;
-  onClose: () => void;
-  onEdit: () => void;
-  onRename: (name: string) => Promise<boolean>;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onCopy: (text: string, message?: string) => void;
-}) {
-  const title = projectTitle(p);
-  const payload = projectPayload(p);
-  const [tab, setTab] = useState<'info' | 'stats'>('info');
-  const [renaming, setRenaming] = useState(false);
-  const [nameDraft, setNameDraft] = useState(title);
-  const [showSecrets, setShowSecrets] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  // Latest onClose without re-running the mount effect (which would steal focus on every parent render).
-  const onCloseRef = useRef(onClose);
-  useEffect(() => { onCloseRef.current = onClose; });
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
-    window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    dialogRef.current?.focus();
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prev;
-    };
-  }, []);
-
-  const fields = contentFields(p.type, p.content);
-
-  const submitRename = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (await onRename(nameDraft)) setRenaming(false);
-  };
-
-  return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/40 backdrop-blur-sm md:items-center md:p-6" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Chi tiết dự án ${title}`}
-        onClick={e => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-3xl bg-white outline-none dark:bg-[var(--background)] md:rounded-3xl"
-      >
-        {/* Title bar */}
-        <div className="flex items-start gap-3 border-b border-[var(--border)]/50 px-5 py-4 md:px-6">
-          <div className="min-w-0 flex-1">
-            <div className="mb-1.5 flex flex-wrap items-center gap-1.5"><TypeBadge type={p.type} /><KindBadge dynamic={p.isDynamic} /></div>
-            {renaming ? (
-              <form onSubmit={submitRename} className="flex items-center gap-2">
-                <input autoFocus value={nameDraft} maxLength={200} onChange={e => setNameDraft(e.target.value)}
-                  className="min-w-0 flex-1 rounded-lg border border-[var(--accent)] bg-transparent px-2 py-1 text-lg font-bold text-[var(--foreground)] outline-none" />
-                <button type="submit" className="rounded-lg bg-[var(--accent)] p-2 text-white" aria-label="Lưu tên"><Check className="h-4 w-4" /></button>
-                <button type="button" onClick={() => { setRenaming(false); setNameDraft(title); }} className="rounded-lg p-2 text-[var(--muted)]" aria-label="Huỷ"><X className="h-4 w-4" /></button>
-              </form>
-            ) : (
-              <button onClick={() => setRenaming(true)} className="group flex max-w-full items-center gap-2 text-left" title="Đổi tên">
-                <h2 className="truncate text-lg font-bold text-[var(--foreground)] md:text-xl">{title}</h2>
-                <Pencil className="h-4 w-4 shrink-0 text-[var(--muted)] opacity-60 group-hover:opacity-100" />
-              </button>
-            )}
-          </div>
-          <button onClick={onClose} className="rounded-full p-2 text-[var(--muted)] hover:bg-[var(--surface)]" aria-label="Đóng"><X className="h-5 w-5" /></button>
-        </div>
-
-        <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[340px_minmax(0,1fr)]">
-          {/* Preview & downloads */}
-          <div className="border-b border-[var(--border)]/50 bg-[var(--surface)]/50 p-5 md:border-b-0 md:border-r">
-            <QRPreview dataString={payload} options={p.design} isDynamic={p.isDynamic} fileName={downloadName(title)} compact />
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <button onClick={onEdit} className={cardBtn}><Pencil className="h-3.5 w-3.5" /> Sửa</button>
-              <button onClick={onDuplicate} className={cardBtn}><CopyPlus className="h-3.5 w-3.5" /> Nhân bản</button>
-              <button onClick={onDelete} className={`${cardBtn} hover:!bg-red-50 hover:!text-red-600`}><Trash2 className="h-3.5 w-3.5" /> Xoá</button>
-            </div>
-          </div>
-
-          {/* Info & stats */}
-          <div className="min-w-0 p-5 md:p-6">
-            <div className="mb-5 inline-flex rounded-xl bg-[var(--surface)] p-1" role="tablist">
-              {([['info', 'Thông tin'], ['stats', 'Thống kê quét']] as const).map(([k, label]) => (
-                <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                  className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${tab === k ? 'bg-white text-[var(--foreground)] shadow-sm dark:bg-[var(--background)]' : 'text-[var(--muted)]'}`}>
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {tab === 'info' ? (
-              <div className="space-y-6">
-                {p.isDynamic && (
-                  <section>
-                    <h3 className={sectionTitle}>Link động (in trên mã)</h3>
-                    <div className="flex items-center gap-2 rounded-xl border border-[var(--border)]/60 bg-[var(--surface)]/60 p-2 pl-3">
-                      <code className="min-w-0 flex-1 truncate text-[13px] text-[var(--foreground)]">{dynamicLink(p.shortCode)}</code>
-                      <IconBtn label="Sao chép link" onClick={() => onCopy(dynamicLink(p.shortCode), 'Đã sao chép link động.')}><Copy className="h-4 w-4" /></IconBtn>
-                      <a href={dynamicLink(p.shortCode)} target="_blank" rel="noopener noreferrer" title="Mở thử" aria-label="Mở thử"
-                        className="rounded-lg p-2 text-[var(--muted)] transition hover:bg-[var(--accent-light)] hover:text-[var(--accent)]"><ExternalLink className="h-4 w-4" /></a>
-                    </div>
-                    <p className="mt-2 text-xs text-[var(--muted)]">Bấm <b>Sửa</b> để đổi đích đến bất cứ lúc nào, mã đã in vẫn giữ nguyên.</p>
-                  </section>
-                )}
-
-                <section>
-                  <h3 className={sectionTitle}>Nội dung</h3>
-                  {fields.length === 0 ? (
-                    <p className="text-sm text-[var(--muted)]">Không có dữ liệu.</p>
-                  ) : (
-                    <dl className="divide-y divide-[var(--border)]/40 rounded-xl border border-[var(--border)]/50">
-                      {fields.map(f => (
-                        <div key={f.label} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4">
-                          <dt className="text-[13px] text-[var(--muted)]">{f.label}</dt>
-                          <dd className="flex min-w-0 items-start gap-2 text-[13.5px] text-[var(--foreground)]">
-                            {f.secret && !showSecrets ? (
-                              <button onClick={() => setShowSecrets(true)} className="text-[var(--accent)] hover:underline">•••••• Hiện</button>
-                            ) : f.href && /^(https?:|mailto:|tel:)/i.test(f.href) ? (
-                              <a href={f.href} target="_blank" rel="noopener noreferrer" className="min-w-0 break-all text-[var(--accent)] hover:underline">{f.value}</a>
-                            ) : (
-                              <span className="min-w-0 whitespace-pre-wrap break-words">{f.value}</span>
-                            )}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                </section>
-
-                {!p.isDynamic && (p.type !== 'WIFI' || showSecrets) && (
-                  <section>
-                    <h3 className={sectionTitle}>Dữ liệu mã hoá trong QR</h3>
-                    <div className="flex items-start gap-2 rounded-xl border border-[var(--border)]/60 bg-[var(--surface)]/60 p-2 pl-3">
-                      <code className="max-h-28 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all text-[12.5px] text-[var(--foreground)]">{payload}</code>
-                      <IconBtn label="Sao chép" onClick={() => onCopy(payload, 'Đã sao chép nội dung mã.')}><Copy className="h-4 w-4" /></IconBtn>
-                    </div>
-                  </section>
-                )}
-
-                <section className="grid gap-3 text-[13px] sm:grid-cols-2">
-                  <Meta label="Tạo lúc" value={fmtDateTime(p.createdAt)} />
-                  <Meta label="Cập nhật" value={p.updatedAt ? fmtDateTime(p.updatedAt) : 'Chưa chỉnh sửa'} />
-                  {p.isDynamic && <Meta label="Mã rút gọn" value={p.shortCode} />}
-                  {p.isDynamic && <Meta label="Lượt quét gần nhất" value={relativeTime(p.lastScanAt)} />}
-                  {p.content.category && <Meta label="Danh mục" value={String(p.content.category)} />}
-                </section>
-              </div>
-            ) : (
-              <StatsPanel p={p} />
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-const sectionTitle = 'mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--muted)]';
-
-function Meta({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl bg-[var(--surface)]/60 px-3 py-2">
-      <p className="text-[11.5px] text-[var(--muted)]">{label}</p>
-      <p className="mt-0.5 font-medium text-[var(--foreground)]">{value}</p>
-    </div>
-  );
-}
-
-function StatsPanel({ p }: { p: Project }) {
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [days, setDays] = useState(30);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (!p.isDynamic) return;
-    let cancelled = false;
-    api(`/api/qrcodes/${p.id}/stats?days=${days}`)
-      .then(r => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(data => { if (!cancelled) { setStats(data); setFailed(false); } })
-      .catch(() => { if (!cancelled) setFailed(true); });
-    return () => { cancelled = true; };
-  }, [p.id, p.isDynamic, days]);
-
-  if (!p.isDynamic) {
-    return (
-      <div className="rounded-2xl border border-dashed border-[var(--border)] p-6 text-center">
-        <BarChart3 className="mx-auto mb-3 h-8 w-8 text-[var(--muted)]" />
-        <p className="font-semibold text-[var(--foreground)]">Mã tĩnh không đếm được lượt quét</p>
-        <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--muted)]">Nội dung nằm trực tiếp trong mã nên điện thoại mở thẳng, không đi qua máy chủ. Hãy tạo <b>mã Động</b> để theo dõi lượt quét, thiết bị và thời gian.</p>
-      </div>
-    );
-  }
-  if (failed) return <p className="text-sm text-[var(--muted)]">Không tải được thống kê, vui lòng thử lại.</p>;
-  if (!stats) return <div className="h-64 animate-pulse rounded-2xl bg-[var(--surface)]" />;
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Meta label="Tổng lượt quét" value={stats.total.toLocaleString('vi-VN')} />
-        <Meta label="7 ngày qua" value={stats.last7.toLocaleString('vi-VN')} />
-        <Meta label="30 ngày qua" value={stats.last30.toLocaleString('vi-VN')} />
-        <Meta label="Quét gần nhất" value={relativeTime(stats.lastScanAt)} />
-      </div>
-
-      <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className={sectionTitle + ' mb-0'}>Lượt quét theo ngày</h3>
-          <select value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Khoảng thời gian" className={selectClass + ' py-1'}>
-            <option value={7}>7 ngày</option>
-            <option value={30}>30 ngày</option>
-            <option value={90}>90 ngày</option>
-          </select>
-        </div>
-        <DailyBars daily={stats.daily} />
-      </section>
-
-      {stats.total > 0 && (
-        <div className="grid gap-5 lg:grid-cols-3">
-          <Breakdown title="Thiết bị" rows={stats.devices} />
-          <Breakdown title="Hệ điều hành" rows={stats.os} />
-          <Breakdown title="Trình duyệt / ứng dụng" rows={stats.browsers} />
-        </div>
-      )}
-
-      {stats.recent.length > 0 && (
-        <section>
-          <h3 className={sectionTitle}>Lượt quét gần đây</h3>
-          <ul className="divide-y divide-[var(--border)]/40 rounded-xl border border-[var(--border)]/50 text-[13px]">
-            {stats.recent.map((r, i) => (
-              <li key={i} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                <span className="text-[var(--foreground)]">{r.device} · {r.os} · {r.browser}{r.country ? ` · ${r.country}` : ''}</span>
-                <span className="text-[var(--muted)]">{fmtDateTime(r.timestamp)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-}
-
-/** Single-series daily counts: one sequential hue, thin bars, per-bar hover tooltip. */
-function DailyBars({ daily }: { daily: { date: string; count: number }[] }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1, ...daily.map(d => d.count));
-  const total = daily.reduce((s, d) => s + d.count, 0);
-  const label = (iso: string) => {
-    const [, m, d] = iso.split('-');
-    return d && m ? `${d}/${m}` : '';
-  };
-  const active = hover !== null ? daily[hover] : null;
-
-  return (
-    <div className="rounded-xl border border-[var(--border)]/50 p-4">
-      <div className="mb-2 h-5 text-[12.5px] text-[var(--muted)]" aria-live="polite">
-        {active ? <><b className="text-[var(--foreground)]">{active.count}</b> lượt · {label(active.date)}</> : <>Tổng <b className="text-[var(--foreground)]">{total}</b> lượt trong {daily.length} ngày</>}
-      </div>
-      <div className="relative flex h-36 items-end gap-[2px] border-b border-[var(--border)]" onMouseLeave={() => setHover(null)}>
-        {total === 0 && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--muted)]">
-            Chưa có lượt quét nào trong khoảng này
-          </p>
-        )}
-        {/* recessive max gridline */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-[var(--border)]/60" />
-        <span className="pointer-events-none absolute -top-0.5 right-0 -translate-y-full text-[10px] text-[var(--muted)]">{max}</span>
-        {daily.map((d, i) => (
-          <button
-            key={d.date}
-            type="button"
-            onMouseEnter={() => setHover(i)}
-            onFocus={() => setHover(i)}
-            onBlur={() => setHover(null)}
-            aria-label={`${label(d.date)}: ${d.count} lượt quét`}
-            className="flex h-full min-w-0 flex-1 items-end focus:outline-none"
-          >
-            <span
-              className={`block w-full rounded-t-[4px] transition-colors ${hover === i ? 'bg-[var(--accent)]' : 'bg-[var(--accent)]/70'}`}
-              style={{ height: d.count ? `${Math.max(4, (d.count / max) * 100)}%` : '0%' }}
-            />
-          </button>
-        ))}
-      </div>
-      <div className="mt-1.5 flex justify-between text-[10.5px] text-[var(--muted)]">
-        <span>{label(daily[0]?.date ?? '')}</span>
-        <span>{label(daily[daily.length - 1]?.date ?? '')}</span>
-      </div>
-    </div>
-  );
-}
-
-function Breakdown({ title, rows }: { title: string; rows: { name: string; count: number }[] }) {
-  const total = rows.reduce((s, r) => s + r.count, 0) || 1;
-  return (
-    <section>
-      <h3 className={sectionTitle}>{title}</h3>
-      <ul className="space-y-2">
-        {rows.map(r => {
-          const pct = Math.round((r.count / total) * 100);
-          return (
-            <li key={r.name} title={`${r.name}: ${r.count} lượt (${pct}%)`}>
-              <div className="mb-1 flex justify-between text-[12.5px]">
-                <span className="text-[var(--foreground)]">{r.name}</span>
-                <span className="tabular-nums text-[var(--muted)]">{r.count} · {pct}%</span>
-              </div>
-              <div className="h-2 rounded-full bg-[var(--surface)]">
-                <div className="h-2 rounded-full bg-[var(--accent)]/80" style={{ width: `${Math.max(2, pct)}%` }} />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }

@@ -2,16 +2,34 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { CalendarDays, MapPin, Users, Send, Ticket } from 'lucide-react';
+import { formatEventTime } from '@/app/events/eventTime';
+
+interface PublicEvent {
+  eventCode?: string;
+  title?: string;
+  description?: string | null;
+  location?: string | null;
+  startDate: string;
+  registrationOpen?: boolean;
+  seatsAvailable?: boolean;
+  message?: string;
+}
+
+interface RegisterResult {
+  ticketCode: string;
+  ticketUrl: string;
+  message: string;
+}
 
 export default function RegisterPage() {
   const params = useParams();
   const eventCode = params.eventCode as string;
 
-  const [evt, setEvt] = useState<any>(null);
+  const [evt, setEvt] = useState<PublicEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', email: '', phone: '', organization: '' });
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState<RegisterResult | null>(null);
 
   useEffect(() => {
     fetch(`/api/events/${eventCode}`)
@@ -30,11 +48,13 @@ export default function RegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (res.ok) {
         setResult(data);
+      } else if (res.status === 429) {
+        alert('Bạn đã gửi quá nhiều lần. Vui lòng thử lại sau ít phút.');
       } else {
-        alert(data.message || 'Lỗi đăng ký');
+        alert(data?.message || 'Lỗi đăng ký');
       }
     } catch { alert('Lỗi kết nối'); }
     setSubmitting(false);
@@ -45,9 +65,14 @@ export default function RegisterPage() {
       Đang tải...
     </div>
   );
-  if (!evt || evt.message) return (
+  if (!evt || evt.message || evt.registrationOpen === false) return (
     <div data-page-shell className="app-page-shell py-20 text-center text-red-500">
       Sự kiện không tồn tại hoặc chưa mở đăng ký
+    </div>
+  );
+  if (evt.seatsAvailable === false && !result) return (
+    <div data-page-shell className="app-page-shell py-20 text-center text-red-500">
+      Sự kiện &quot;{evt.title}&quot; đã đủ số lượng đăng ký.
     </div>
   );
 
@@ -93,7 +118,7 @@ export default function RegisterPage() {
             <div className="mt-10 grid max-w-2xl grid-cols-2 gap-4">
               <div className="rounded-2xl border border-white/60 bg-white/70 p-5 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70">
                 <CalendarDays className="h-5 w-5 text-purple-500" />
-                <p className="mt-3 text-sm font-bold text-gray-900 dark:text-white">{new Date(evt.startDate).toLocaleDateString('vi-VN')}</p>
+                <p className="mt-3 text-sm font-bold text-gray-900 dark:text-white">{formatEventTime(evt.startDate, { day: '2-digit', month: '2-digit', year: 'numeric' })}</p>
               </div>
               <div className="rounded-2xl border border-white/60 bg-white/70 p-5 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70">
                 <Users className="h-5 w-5 text-indigo-500" />
@@ -113,7 +138,7 @@ export default function RegisterPage() {
             <h1 className="text-xl font-extrabold text-gray-900 dark:text-white mb-2">{evt.title}</h1>
             {evt.description && <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">{evt.description}</p>}
             <div className="flex flex-wrap justify-center gap-3 text-xs text-gray-500 dark:text-gray-400">
-              <span className="flex items-center gap-1"><CalendarDays className="w-3 h-3" />{new Date(evt.startDate).toLocaleDateString('vi-VN')}</span>
+              <span className="flex items-center gap-1"><CalendarDays className="w-3 h-3" />{formatEventTime(evt.startDate, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
               {evt.location && <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{evt.location}</span>}
             </div>
           </div>
@@ -122,19 +147,19 @@ export default function RegisterPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Họ và Tên <span className="text-red-500">*</span></label>
-              <input type="text" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Nguyễn Văn A" className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
+              <input type="text" required value={form.name} maxLength={255} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Nguyễn Văn A" className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
             </div>
             <div>
               <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Email</label>
-              <input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="email@example.com" className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
+              <input type="email" value={form.email} maxLength={255} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="email@example.com" className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
             </div>
             <div>
               <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Số Điện Thoại</label>
-              <input type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="0901234567" className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
+              <input type="tel" value={form.phone} maxLength={20} onChange={e => setForm({ ...form, phone: e.target.value })} placeholder="0901234567" className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
             </div>
             <div>
               <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1">Đơn Vị Công Tác</label>
-              <input type="text" value={form.organization} onChange={e => setForm({ ...form, organization: e.target.value })} placeholder="Bệnh viện / Công ty / Trường học..." className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
+              <input type="text" value={form.organization} maxLength={255} onChange={e => setForm({ ...form, organization: e.target.value })} placeholder="Bệnh viện / Công ty / Trường học..." className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition dark:bg-zinc-800 text-sm" />
             </div>
             <button type="submit" disabled={submitting} className={`w-full py-4 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 shadow-lg shadow-purple-500/20 transition text-lg flex items-center justify-center gap-2 ${submitting ? 'opacity-75' : 'hover:from-purple-700 hover:to-indigo-700'}`}>
               <Send className="w-5 h-5" />

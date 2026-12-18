@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { useGoogleLogin } from '@react-oauth/google';
+import { useGoogleLogin } from '@/utils/gsi';
 
 // Sign-in only asks Google for name + email (no warning screen, one click).
 // Drive / Gmail permissions are requested separately, only when a feature needs them.
